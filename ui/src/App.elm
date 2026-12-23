@@ -357,7 +357,7 @@ handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
             if p == player then
                 -- We successfully joined the game!
                 ( { model | gameSettings = Remote2Players gameId player WaitingForPlayers }
-                , Effect.ReplaceUrl (UrlUtils.gameUrl model.baseUrl gameId).path
+                , Effect.ReplaceUrl (Url.toString (UrlUtils.gameUrl model.baseUrl gameId))
                 )
 
             else
