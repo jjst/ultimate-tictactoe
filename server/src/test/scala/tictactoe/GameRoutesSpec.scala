@@ -220,15 +220,37 @@ class GameRoutesSpec extends AnyWordSpec with Matchers with Eventually {
         }
       )
 
+    "keep players connected while they think" in
+      serve(
+        idleTimeout = 1.second,
+        test = { base =>
+          val x = new Client(s"$base/games/valid-existing-game-id/ws/x")
+          x.next() shouldBe "J X"
+          Thread.sleep(2500)
+          val o = new Client(s"$base/games/valid-existing-game-id/ws/o")
+          o.next() shouldBe "J O"
+          x.next() shouldBe "J O"
+          x.close()
+          o.close()
+        }
+      )
+
     // The HTTP server performs the handshake, not the route in isolation.
-    def serve(test: String => Any, maxConnections: Int = 20): Unit =
+    def serve(
+        test: String => Any,
+        maxConnections: Int = 20,
+        idleTimeout: FiniteDuration = 1.minute
+    ): Unit =
       (games, VisitorLimits.create[IO](trustedProxies = 0, maxConnections = maxConnections))
         .flatMapN { (games, limits) =>
           EmberServerBuilder
             .default[IO]
             .withHost(ipv4"127.0.0.1")
             .withPort(port"0")
-            .withHttpWebSocketApp(ws => new GameRoutes[IO](games, limits, ws).routes.orNotFound)
+            .withIdleTimeout(idleTimeout)
+            .withHttpWebSocketApp(ws =>
+              new GameRoutes[IO](games, limits, ws, pingEvery = idleTimeout / 3).routes.orNotFound
+            )
             .build
             .use(server => IO.blocking(test(s"ws://127.0.0.1:${server.address.getPort}")))
         }
