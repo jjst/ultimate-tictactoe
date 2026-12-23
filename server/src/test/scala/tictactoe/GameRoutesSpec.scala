@@ -4,14 +4,12 @@ import java.net.URI
 import java.net.http.{HttpClient, WebSocket}
 import java.util.concurrent.{LinkedBlockingQueue, TimeUnit}
 
-import cats.effect.{IO, Ref}
+import cats.effect.IO
 import com.comcast.ip4s._
 import org.http4s.ember.server.EmberServerBuilder
-import cats.effect.std.Queue
 import cats.effect.unsafe.implicits.global
 import org.http4s.server.websocket.WebSocketBuilder2
-import tictactoe.Models.{Game, Player}
-import fs2.concurrent.Topic
+import tictactoe.Models.Player
 import org.http4s.dsl.io._
 import org.http4s.implicits._
 import org.http4s.{Header, Headers, Method, Request, Uri}
@@ -20,22 +18,16 @@ import org.scalatest.wordspec.AnyWordSpec
 
 class GameRoutesSpec extends AnyWordSpec with Matchers {
   "GameRoutes" should {
-    def routes(ws: WebSocketBuilder2[IO]) = for {
-      queue <- Queue.unbounded[IO, InputMessage]
-      topic <- Topic[IO, Delivery]
-      ref <- Ref.of[IO, GameServerState](
-        GameServerState(
-          Map(
-            "valid-existing-game-id" -> Game.create(),
-            "valid-full-game-id" -> Game(
-              playersInGame = Set(Player.O, Player.X),
-              activePlayer = Player.X,
-              moves = List.empty
-            )
-          )
-        )
-      )
-    } yield new GameRoutes[IO](ref, queue, topic, ws)
+    // One game with nobody in it and one with both places taken
+    val games = for {
+      games <- GameServer.create[IO]()
+      _ <- games.createGame("valid-existing-game-id")
+      _ <- games.createGame("valid-full-game-id")
+      _ <- games.connect("valid-full-game-id", Player.X).allocated
+      _ <- games.connect("valid-full-game-id", Player.O).allocated
+    } yield games
+
+    def routes(ws: WebSocketBuilder2[IO]) = games.map(new GameRoutes[IO](_, ws))
 
     val gameRoutes = WebSocketBuilder2[IO].flatMap(routes)
 
@@ -184,27 +176,18 @@ class GameRoutesSpec extends AnyWordSpec with Matchers {
 
     // The HTTP server performs the handshake, not the route in isolation.
     def serve(test: String => Any): Unit =
-      (for {
-        queue <- Queue.unbounded[IO, InputMessage]
-        topic <- Topic[IO, Delivery]
-        ref <- Ref.of[IO, GameServerState](
-          GameServerState(Map("valid-existing-game-id" -> Game.create()))
-        )
-        _ <- EmberServerBuilder
-          .default[IO]
-          .withHost(ipv4"127.0.0.1")
-          .withPort(port"0")
-          .withHttpWebSocketApp(ws => new GameRoutes[IO](ref, queue, topic, ws).routes.orNotFound)
-          .build
-          .use { server =>
-            ChatServer
-              .process(queue, topic, ref)
-              .compile
-              .drain
-              .background
-              .surround(IO.blocking(test(s"ws://127.0.0.1:${server.address.getPort}")))
-          }
-      } yield ()).unsafeRunSync()
+      games
+        .flatMap { games =>
+          EmberServerBuilder
+            .default[IO]
+            .withHost(ipv4"127.0.0.1")
+            .withPort(port"0")
+            .withHttpWebSocketApp(ws => new GameRoutes[IO](games, ws).routes.orNotFound)
+            .build
+            .use(server => IO.blocking(test(s"ws://127.0.0.1:${server.address.getPort}")))
+        }
+        .void
+        .unsafeRunSync()
   }
 
   private class Client(url: String) {

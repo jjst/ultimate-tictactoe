@@ -35,7 +35,12 @@ serverUrl =
 
 
 start : String -> Game
-start path =
+start =
+    startWith (Just serverUrl)
+
+
+startWith : Maybe String -> String -> Game
+startWith remotePlayServerUrl path =
     ProgramTest.createApplication
         { init = \config url _ -> App.init config url
         , view = App.view
@@ -46,7 +51,7 @@ start path =
         |> ProgramTest.withBaseUrl ("https://game.example/project/" ++ path)
         |> ProgramTest.withSimulatedEffects simulateEffect
         |> ProgramTest.withSimulatedSubscriptions simulateSubscriptions
-        |> ProgramTest.start { basePath = "/project/", remotePlayServerUrl = serverUrl }
+        |> ProgramTest.start { basePath = "/project/", remotePlayServerUrl = remotePlayServerUrl }
 
 
 simulateEffect : Effect App.Msg -> ProgramTest.SimulatedEffect App.Msg
@@ -248,7 +253,20 @@ tests =
                         |> emptyCells 81
             ]
         , describe "The remote option"
-            [ test "is hidden until the server answers" <|
+            [ test "is hidden, and nothing is contacted, without a server" <|
+                \_ ->
+                    startWith Nothing ""
+                        |> ProgramTest.advanceTime 30000
+                        |> ProgramTest.ensureViewHasNot remoteOption
+                        |> ProgramTest.expectHttpRequests "GET" (serverUrl ++ "/health") (List.length >> Expect.equal 0)
+            , test "is hidden after opening an invitation without a server" <|
+                \_ ->
+                    startWith Nothing "?game=ABCD"
+                        |> ProgramTest.ensureViewHas [ text "Remote play is not available at the moment." ]
+                        |> ProgramTest.clickButton "Back to main menu"
+                        |> ProgramTest.ensureViewHasNot remoteOption
+                        |> ProgramTest.expectOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [])
+            , test "is hidden until the server answers" <|
                 \_ ->
                     start ""
                         |> ProgramTest.ensureViewHasNot remoteOption
