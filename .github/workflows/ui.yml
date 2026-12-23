@@ -1,0 +1,35 @@
+name: UI
+on:
+  pull_request:
+    paths: ['ui/**', '.github/workflows/ui.yml']
+  push:
+    branches: [master]
+    paths: ['ui/**', '.github/workflows/ui.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install -g elm@0.19.1-6 elm-test@0.19.1-revision9
+      - run: elm-test
+      - run: elm make src/Main.elm --output=main.js
+      - name: Publish to GitHub Pages
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          CSS_HASH: ${{ hashFiles('ui/style.css') }}
+        run: |
+          gh auth setup-git
+          bash deploy.sh

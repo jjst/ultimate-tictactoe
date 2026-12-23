@@ -9,8 +9,8 @@ trap 'rm -rf "$pages"' EXIT
 git fetch origin gh-pages
 git worktree add --detach "$pages" FETCH_HEAD
 trap 'git worktree remove --force "$pages"' EXIT
-envsubst '$CSS_HASH' < index.html > "$pages/index.html"
-cp main.js 404.html style.css "$pages/"
+sed "s|\$CSS_HASH|${CSS_HASH:?}|g" < index.html > "$pages/index.html"
+cp -P main.js 404.html style.css "$pages/"
 cd "$pages"
 git add -f main.js index.html 404.html style.css
 git diff --cached --quiet && exit 0
