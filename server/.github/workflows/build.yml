@@ -1,0 +1,45 @@
+name: Scala CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v2
+      with:
+        fetch-depth: '0'
+    - name: Set up JDK 1.8
+      uses: actions/setup-java@v1
+      with:
+        java-version: 1.8
+    - name: Set version
+      run: echo "::set-env name=VERSION::$GITHUB_RUN_NUMBER"
+    - name: Cache SBT ivy cache
+      uses: actions/cache@v1.2.0
+      with:
+        path: ~/.ivy2/cache
+        key: ${{ runner.os }}-sbt-ivy-cache-${{ hashFiles('**/build.sbt') }}
+        restore-keys: ${{ runner.os }}-sbt-ivy-cache
+    - name: Cache SBT
+      uses: actions/cache@v1.2.0
+      with:
+        path: ~/.sbt
+        key: ${{ runner.os }}-sbt-${{ hashFiles('**/project/build.properties') }}-${{ hashFiles('**/project/*.sbt') }}
+    - name: Run tests
+      run: sbt test
+    - name: Install SSH key
+      uses: shimataro/ssh-key-action@v2
+      with:
+         key: ${{ secrets.SSH_PRIVATE_KEY }}
+         known_hosts: ${{ secrets.KNOWN_HOSTS }}
+         name: id_rsa # optional
+    - name: Deploy on Scalingo
+      run: git push git@ssh.osc-fr1.scalingo.com:ultimate-tictactoe-server.git $GITHUB_SHA:master
+
