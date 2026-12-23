@@ -1,34 +1,27 @@
 package eu.jjst
 
-import java.util.concurrent.Executors
-
-import cats.effect.concurrent.Ref
-import cats.effect.{ Blocker, ContextShift, Sync }
+import cats.effect.{ Async, Ref }
+import cats.effect.std.Queue
 import cats.implicits._
 import com.typesafe.scalalogging.LazyLogging
 import eu.jjst.GameServerState.{ AlreadyExists, GameDoesNotExist, SlotTaken }
 import eu.jjst.InputMessage.{ JoinGame, LeaveGame, PlayMove }
 import eu.jjst.Models._
 import eu.jjst.TextCodecs._
-import fs2.concurrent.{ Queue, Topic }
+import fs2.concurrent.Topic
 import fs2.{ Pipe, Stream }
 import org.http4s.dsl.Http4sDsl
 import org.http4s.headers.`Content-Type`
-import org.http4s.server.websocket.WebSocketBuilder
+import org.http4s.server.websocket.WebSocketBuilder2
 import org.http4s.websocket.WebSocketFrame
 import org.http4s.websocket.WebSocketFrame.{ Close, Text }
 import org.http4s.{ HttpRoutes, MediaType, Response }
 
-class GameRoutes[F[_]: Sync: ContextShift](
+class GameRoutes[F[_]: Async](
   gameServerState: Ref[F, GameServerState],
   queue: Queue[F, InputMessage],
-  topic: Topic[F, Delivery]) extends Http4sDsl[F] with LazyLogging {
-
-  private val blocker = {
-    val numBlockingThreadsForFilesystem = 4
-    val blockingPool = Executors.newFixedThreadPool(numBlockingThreadsForFilesystem)
-    Blocker.liftExecutorService(blockingPool)
-  }
+  topic: Topic[F, Delivery],
+  ws: WebSocketBuilder2[F]) extends Http4sDsl[F] with LazyLogging {
 
   val routes: HttpRoutes[F] =
     HttpRoutes.of[F] {
@@ -86,7 +79,6 @@ class GameRoutes[F[_]: Sync: ContextShift](
               .modify { state =>
                 state.joinGame(gameId, player) match {
                   case Right(g) => (g, createGameWebsocket(gameId, player))
-                  // I'm getting 501 back instead and I don't get why, but when running the server it correctly handles this
                   case Left(GameDoesNotExist) => (state, NotFound())
                   case Left(SlotTaken) => (state, Conflict())
                 }
@@ -108,47 +100,23 @@ class GameRoutes[F[_]: Sync: ContextShift](
   }
 
   private def createGameWebsocket(gameId: GameId, player: Player): F[Response[F]] = {
-    val toClient =
-      topic
-        .subscribe(1000)
-        .map(_.messageFor(gameId, player)).unNone
-        .map(msg => Text(eu.jjst.Text.encode(msg)))
+    val exchange: Pipe[F, WebSocketFrame, WebSocketFrame] = incoming =>
+      Stream.resource(topic.subscribeAwait(1000)).flatMap { events =>
+        // Subscribe before joining so the initial history cannot be lost.
+        val input = incoming.takeWhile(!_.isInstanceOf[Close]).collect {
+          case Text(text, _) => eu.jjst.Text.decode[Move](text.drop(1).trim)
+        }.evalMap {
+          case Right(move) => queue.offer(PlayMove(gameId, move))
+          case Left(_) => Async[F].delay(logger.warn("Invalid move"))
+        }.drain
 
-    // Function that converts a stream of one type to another. Effectively an external "map" function
-    def processInput(wsfStream: Stream[F, WebSocketFrame]) = {
-      // Stream of initialization events for a user
-      val entryStream = Stream.emits(Seq(JoinGame(gameId, player)))
+        val output = events.map(_.messageFor(gameId, player)).unNone
+          .map(msg => Text(eu.jjst.Text.encode(msg)))
 
-      // Stream that transforms between raw text from the client and parsed InputMessage objects
-      val parsedWebSocketInput =
-        wsfStream
-          .collect {
-            case Text(text, _) => {
-              //FIXME: hackish a.f.
-              eu.jjst.Text.decode[Move](text.tail.trim) match {
-                case Right(move) => Stream(PlayMove(gameId, move))
-                case Left(_) => {
-                  logger.warn(s"Received invalid input message: $text")
-                  Stream.empty
-                }
-              }
-            }
+        Stream.eval(queue.offer(JoinGame(gameId, player))).drain ++
+          output.mergeHaltBoth(input)
+      }
 
-            // Convert the terminal WebSocket event to a User disconnect message
-            case Close(_) => Stream(LeaveGame(gameId, player))
-          }
-          .flatten
-
-      // Create a stream that has all of the user input sandwiched between the entry and disconnect messages
-      (entryStream ++ parsedWebSocketInput).through(queue.enqueue)
-    }
-
-    // WebSocketBuilder needs a "pipe" which is a type alias for a stream transformation function like processInput above
-    // This variable is not necessary to compile, but is included to clarify the exact type of Pipe.
-    val inputPipe: Pipe[F, WebSocketFrame, Unit] = processInput
-
-    // Build the WebSocket handler
-    logger.debug("Creating new web socket handler")
-    WebSocketBuilder[F].build(toClient, inputPipe)
+    ws.withOnClose(queue.offer(LeaveGame(gameId, player))).build(exchange)
   }
 }

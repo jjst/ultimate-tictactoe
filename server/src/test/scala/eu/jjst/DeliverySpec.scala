@@ -3,9 +3,10 @@ package eu.jjst
 import eu.jjst.Delivery._
 import eu.jjst.Models._
 import eu.jjst.OutputMessage._
-import org.scalatest.{ Matchers, WordSpec }
+import org.scalatest.matchers.should.Matchers
+import org.scalatest.wordspec.AnyWordSpec
 
-class DeliverySpec extends WordSpec with Matchers {
+class DeliverySpec extends AnyWordSpec with Matchers {
   "A shared game topic" should {
     "isolate interleaved games, target move history and broadcast heartbeats" in {
       val move = Move(Player.X, Coords(0, 0), Coords(1, 2))

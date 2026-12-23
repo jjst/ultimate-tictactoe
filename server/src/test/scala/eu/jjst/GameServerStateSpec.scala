@@ -3,9 +3,10 @@ package eu.jjst
 import eu.jjst.InputMessage.JoinGame
 import eu.jjst.Models.{ Coords, Game, Move, Player }
 import eu.jjst.OutputMessage.{ MovePlayed, PlayerJoined }
-import org.scalatest.{ Matchers, WordSpec }
+import org.scalatest.matchers.should.Matchers
+import org.scalatest.wordspec.AnyWordSpec
 
-class GameServerStateSpec extends WordSpec with Matchers {
+class GameServerStateSpec extends AnyWordSpec with Matchers {
 
   "GameServerState update" should {
     "send all current game moves from first to last to joining player" in {

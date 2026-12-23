@@ -9,7 +9,7 @@ An implementation of [Ultimate Tic-tac-toe](https://mathwithbaddrawings.com/2013
 
 ## Run the UI
 
-Install Node.js, then run
+Install Node.js 22, then run
 
 ```sh
 git clone https://github.com/jjst/ultimate-tictactoe.git
@@ -17,15 +17,15 @@ cd ultimate-tictactoe/ui
 npm install -g elm@0.19.1-6 elm-test@0.19.1-revision9
 elm-test
 elm make src/Main.elm --output=main.js
-python3 -m http.server 8000 --bind 127.0.0.1
+npx serve@14.2.4 -s . -l tcp://127.0.0.1:8000
 ```
 
-Open http://localhost:8000 for single-player or local multiplayer.
+Open http://127.0.0.1:8000 for single-player or local multiplayer.
 
 ## Multiplayer server
 
 The Scala server handles remote games over HTTP and WebSockets.
-From the repository root, with Java and sbt installed, run
+From the repository root, with JDK 21 and sbt installed, run
 
 ```sh
 cd server
@@ -34,3 +34,15 @@ sbt run
 ```
 
 The server listens on port 8080 by default. Set `PORT` to change it.
+
+For local testing with the UI, temporarily set `remotePlayServerUrl` in
+`ui/index.html` to `http://127.0.0.1:8080` and reload the page. The old
+Scalingo endpoint is offline. Server hosting is tracked in
+[#26](https://github.com/jjst/ultimate-tictactoe/issues/26).
+
+## Continuous integration
+
+Pull requests and pushes to `master` run the checks for each changed
+directory. After a successful UI build on `master`, the UI workflow uses
+the `GH_TOKEN` repository secret to publish the built files at the root of
+`gh-pages`. The server workflow runs the Scala tests.

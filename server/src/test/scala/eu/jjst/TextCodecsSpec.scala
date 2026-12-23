@@ -1,9 +1,10 @@
 package eu.jjst
 
 import eu.jjst.Models.{ Coords, Move, Player }
-import org.scalatest.{ Matchers, WordSpec }
+import org.scalatest.matchers.should.Matchers
+import org.scalatest.wordspec.AnyWordSpec
 
-class TextCodecsSpec extends WordSpec with Matchers {
+class TextCodecsSpec extends AnyWordSpec with Matchers {
 
   import TextCodecs._
   "text codec" should {
