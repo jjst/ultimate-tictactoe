@@ -460,10 +460,11 @@ appendMaybe list maybe =
 
 
 view : Model -> Browser.Document Msg
-view ({ baseUrl, config, gameState, gameSettings, windowSize } as model) =
+view ({ gameSettings, windowSize } as model) =
     let
         minSize =
-            (Basics.min windowSize.width windowSize.height |> toFloat) - 5
+            -- The initial viewport is zero until Browser.Dom.getViewport returns.
+            toFloat (max 1 (min windowSize.width windowSize.height - 5))
 
         size =
             String.fromFloat minSize
@@ -481,7 +482,7 @@ view ({ baseUrl, config, gameState, gameSettings, windowSize } as model) =
                     [ Tutorial.view m ]
 
                 _ ->
-                    viewMainElements model
+                    viewMainElements minSize model
 
         html =
             div mainDivStyles ([ css "style.css" ] ++ elementsToDisplay)
@@ -491,12 +492,9 @@ view ({ baseUrl, config, gameState, gameSettings, windowSize } as model) =
     }
 
 
-viewMainElements : Model -> List (Html Msg)
-viewMainElements ({ baseUrl, config, gameState, gameSettings, windowSize } as model) =
+viewMainElements : Float -> Model -> List (Html Msg)
+viewMainElements minSize { baseUrl, gameState, gameSettings } =
     let
-        minSize =
-            (Basics.min windowSize.width windowSize.height |> toFloat) - 5
-
         gameBoardView =
             viewGameState minSize gameSettings gameState
 
