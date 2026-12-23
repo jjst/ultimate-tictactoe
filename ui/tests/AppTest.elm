@@ -289,8 +289,8 @@ tests =
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
                         |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
                         |> fromServer "J X"
-                        |> ProgramTest.ensureBrowserUrl (Expect.equal "https://game.example/project/ABCD")
-                        |> ProgramTest.ensureViewHas [ attribute (HA.value "https://game.example/project/ABCD") ]
+                        |> ProgramTest.ensureBrowserUrl (Expect.equal "https://game.example/project/?game=ABCD")
+                        |> ProgramTest.ensureViewHas [ attribute (HA.value "https://game.example/project/?game=ABCD") ]
                         |> fromServer "J O"
                         |> fromServer "S"
                         |> ensureTurn "X"
@@ -298,13 +298,13 @@ tests =
                         |> ProgramTest.expectOutgoingPortValues "sendGameMessage" Decode.string (Expect.equal [ "X" ])
             , test "an invitation link joins as O, then as X if O is taken" <|
                 \_ ->
-                    start "ABCD"
+                    start "?game=ABCD"
                         |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD O" ])
                         |> fromServer "E closed"
                         |> ProgramTest.expectOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
             , test "only the active player can move" <|
                 \_ ->
-                    start "ABCD"
+                    start "?game=ABCD"
                         |> fromServer "J O"
                         |> fromServer "S"
                         |> clickEmptyCell "active-board" 0
