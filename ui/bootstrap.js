@@ -33,9 +33,9 @@ app.ports.joinRemoteGame.subscribe(function (gameUrl) {
       app.ports.gameMessageReceiver.send(message);
     }
   }
-  newSocket.addEventListener("error", function (error) {
-    console.error("Error! " + error);
-    receive("E " + error);
+  // Also sent after an "error" event.
+  newSocket.addEventListener("close", function () {
+    receive("E connection closed");
   });
   newSocket.addEventListener("message", function (event) {
     receive(event.data);

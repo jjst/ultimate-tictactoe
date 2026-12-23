@@ -39,6 +39,32 @@ For local testing with the UI, temporarily set `remotePlayServerUrl` in
 Scalingo endpoint is offline. Server hosting is tracked in
 [#26](https://github.com/jjst/ultimate-tictactoe/issues/26).
 
+### Deploy to Cloud Run
+
+`server/Dockerfile` builds the server image. With a Google Cloud project
+that has billing enabled, run from the repository root
+
+```sh
+gcloud run deploy ultimate-tictactoe-server \
+  --source server \
+  --region europe-west1 \
+  --allow-unauthenticated \
+  --min-instances 0 \
+  --max-instances 1 \
+  --concurrency 500 \
+  --cpu 1 \
+  --memory 512Mi \
+  --timeout 3600
+```
+
+Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
+
+- Keep a single instance: games are held in memory, so two instances would
+  not share them. They are lost when the server stops, which happens when
+  nobody is connected, and on each deployment.
+- `--timeout 3600` is the longest Cloud Run allows a connection to last. The
+  UI then reconnects, and the server sends the game back.
+
 ## Continuous integration
 
 Pull requests and pushes to `master` run the checks for each changed
