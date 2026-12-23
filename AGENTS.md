@@ -1,6 +1,6 @@
 # Working on this repository
 
-The Elm 0.19.1 browser game lives in `ui/`. The Scala multiplayer server
+The Elm 0.19.3 browser game lives in `ui/`. The Scala multiplayer server
 lives in `server/`. Run commands from the indicated directory.
 
 ## UI
