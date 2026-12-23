@@ -50,6 +50,18 @@ type alias Model =
     , config : Config
     , gameState : UltimateTicTacToe.GameState
     , gameSettings : GameSettings
+    , serverCheck : ServerCheck
+    }
+
+
+{-| Whether remote play is available, according to the latest check.
+
+Checks are numbered so that a late answer to an earlier one can be ignored.
+
+-}
+type alias ServerCheck =
+    { number : Int
+    , isUp : Bool
     }
 
 
@@ -87,13 +99,12 @@ init conf url =
             , config = conf
             , gameState = UltimateTicTacToe.init
             , gameSettings = NotYetSelected
+            , serverCheck = { number = 0, isUp = False }
             }
     in
     case UrlUtils.gameId conf.basePath url of
         Nothing ->
-            ( model
-            , Effect.None
-            )
+            startServerCheck model
 
         Just gameId ->
             joinRemoteGame gameId Player.O model
@@ -110,6 +121,8 @@ type Msg
     | ChoseMainMenuOption MainMenuOption
     | ChoseDifficulty AI.Difficulty
     | RequestedMainMenu
+    | CheckedServer { number : Int, retries : Int } Bool
+    | RetriedServerCheck { number : Int, retries : Int }
     | Ignored
 
 
@@ -126,7 +139,22 @@ type RemoteMsg
 
 
 update : Msg -> Model -> ( Model, Effect Msg )
-update msg ({ gameState, gameSettings } as model) =
+update msg model =
+    let
+        ( newModel, effect ) =
+            handle msg model
+    in
+    if showsMainMenu newModel && not (showsMainMenu model) then
+        -- The server may have gone up or down since the last check.
+        startServerCheck newModel
+            |> Tuple.mapSecond (\check -> Effect.Batch [ effect, check ])
+
+    else
+        ( newModel, effect )
+
+
+handle : Msg -> Model -> ( Model, Effect Msg )
+handle msg ({ gameState, gameSettings } as model) =
     case msg of
         WaitedForAI ->
             case gameSettings of
@@ -215,10 +243,51 @@ update msg ({ gameState, gameSettings } as model) =
         RemoteGameMsg gameId player message ->
             handleRemoteMessage gameId player message model
 
+        CheckedServer check isUp ->
+            if check.number /= model.serverCheck.number then
+                ( model
+                , Effect.None
+                )
+
+            else
+                ( { model | serverCheck = { number = check.number, isUp = isUp } }
+                , if isUp || check.retries == 0 then
+                    Effect.None
+
+                  else
+                    Effect.Sleep 5000 (RetriedServerCheck { check | retries = check.retries - 1 })
+                )
+
+        RetriedServerCheck check ->
+            ( model
+            , if check.number == model.serverCheck.number && showsMainMenu model then
+                checkServer check model
+
+              else
+                Effect.None
+            )
+
         _ ->
             ( model
             , Effect.None
             )
+
+
+startServerCheck : Model -> ( Model, Effect Msg )
+startServerCheck ({ serverCheck } as model) =
+    let
+        number =
+            serverCheck.number + 1
+    in
+    -- The server may need some time to wake up, hence the retries.
+    ( { model | serverCheck = { serverCheck | number = number } }
+    , checkServer { number = number, retries = 4 } model
+    )
+
+
+checkServer : { number : Int, retries : Int } -> Model -> Effect Msg
+checkServer check model =
+    Effect.CheckServer model.config.remotePlayServerUrl (CheckedServer check)
 
 
 handleRemoteMessage : GameId.GameId -> Player -> RemoteMsg -> Model -> ( Model, Effect Msg )
@@ -421,51 +490,80 @@ view model =
 
 
 viewMainElements : Model -> List (Html Msg)
-viewMainElements { baseUrl, gameState, gameSettings } =
+viewMainElements ({ baseUrl, gameState, gameSettings } as model) =
     let
         gameBoardView =
             viewGameState gameSettings gameState
 
         maybeMenu =
-            case ( gameSettings, UltimateTicTacToe.winner gameState.board ) of
-                ( NotYetSelected, _ ) ->
-                    Just (viewMainMenu Nothing)
-
-                ( LocalVsAI ChoosingDifficulty, _ ) ->
+            case gameSettings of
+                LocalVsAI ChoosingDifficulty ->
                     Just viewChooseDifficultyMenu
 
-                ( Remote2Players _ _ (RemoteError error), _ ) ->
+                Remote2Players _ _ (RemoteError error) ->
                     Just (viewError error)
 
-                ( Remote2Players _ _ Creating, _ ) ->
+                Remote2Players _ _ Creating ->
                     Just viewCreatingGameMenu
 
-                ( Remote2Players _ _ (Joining _), _ ) ->
+                Remote2Players _ _ (Joining _) ->
                     Just viewCreatingGameMenu
 
-                ( Remote2Players gameId player WaitingForPlayers, _ ) ->
+                Remote2Players gameId player WaitingForPlayers ->
                     let
                         gameUrl =
                             UrlUtils.gameUrl baseUrl gameId
                     in
                     Just (viewWaitingForPlayerMenu gameUrl player)
 
-                ( Remote2Players gameId player PlayerDisconnected, _ ) ->
+                Remote2Players gameId player PlayerDisconnected ->
                     let
                         gameUrl =
                             UrlUtils.gameUrl baseUrl gameId
                     in
                     Just (viewPlayerDisconnectedMenu gameUrl player)
 
-                ( _, Just winner ) ->
-                    Just (viewMainMenu (Just winner))
-
                 _ ->
-                    Nothing
+                    if showsMainMenu model then
+                        Just (viewMainMenu model)
+
+                    else
+                        Nothing
     in
     [ gameBoardView
     , Maybe.withDefault (viewTurn gameState.currentPlayer) maybeMenu
     ]
+
+
+{-| The main menu appears at the start, and again when a game is over.
+-}
+showsMainMenu : Model -> Bool
+showsMainMenu { gameState, gameSettings } =
+    let
+        isGameOver =
+            UltimateTicTacToe.winner gameState.board /= Nothing
+    in
+    case gameSettings of
+        NotYetSelected ->
+            True
+
+        ViewingTutorial _ ->
+            False
+
+        LocalVsAI ChoosingDifficulty ->
+            False
+
+        LocalVsAI _ ->
+            isGameOver
+
+        Local2Players ->
+            isGameOver
+
+        Remote2Players _ _ InProgress ->
+            isGameOver
+
+        Remote2Players _ _ _ ->
+            False
 
 
 viewTurn : Player -> Html Msg
@@ -564,9 +662,16 @@ viewChooseDifficultyMenu =
     Window.show "Choose difficulty:" [] options
 
 
-viewMainMenu : Maybe Winner -> Html Msg
-viewMainMenu maybeWinner =
+viewMainMenu : Model -> Html Msg
+viewMainMenu { gameState, gameSettings, serverCheck } =
     let
+        maybeWinner =
+            if gameSettings == NotYetSelected then
+                Nothing
+
+            else
+                UltimateTicTacToe.winner gameState.board
+
         title =
             case maybeWinner of
                 Nothing ->
@@ -585,8 +690,13 @@ viewMainMenu maybeWinner =
             [ -- button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ text "How to play" ]
               button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ text "1 Player vs AI" ]
             , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal)) ] [ text "2 Players (local)" ]
-            , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersRemote)) ] [ text "2 Players (remote)" ]
             ]
+                ++ (if serverCheck.isUp then
+                        [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersRemote)) ] [ text "2 Players (remote)" ] ]
+
+                    else
+                        []
+                   )
 
         containerClass =
             if maybeWinner == Nothing then

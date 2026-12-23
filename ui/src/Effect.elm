@@ -18,10 +18,12 @@ import UltimateTicTacToe
 
 type Effect msg
     = None
+    | Batch (List (Effect msg))
     | ReplaceUrl String
     | Sleep Float msg
     | GetAIMove AI.Difficulty UltimateTicTacToe.GameState (Maybe UltimateTicTacToe.Move -> msg)
     | GenerateGameId (GameId -> msg)
+    | CheckServer GameServer.ServerUrl (Bool -> msg)
     | CreateGame GameServer.ServerUrl GameId (GameServer.CreateGameResult -> msg)
     | JoinGame GameServer.ServerUrl GameId Player
     | PlayMove Player UltimateTicTacToe.Move
@@ -32,6 +34,9 @@ perform key effect =
     case effect of
         None ->
             Cmd.none
+
+        Batch effects ->
+            Cmd.batch (List.map (perform key) effects)
 
         ReplaceUrl url ->
             Nav.replaceUrl key url
@@ -44,6 +49,9 @@ perform key effect =
 
         GenerateGameId toMsg ->
             GameServer.generateGameId toMsg
+
+        CheckServer serverUrl toMsg ->
+            GameServer.checkHealth toMsg serverUrl
 
         CreateGame serverUrl gameId toMsg ->
             GameServer.createGame toMsg serverUrl gameId

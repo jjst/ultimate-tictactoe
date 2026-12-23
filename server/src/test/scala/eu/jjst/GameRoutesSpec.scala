@@ -39,6 +39,16 @@ class GameRoutesSpec extends AnyWordSpec with Matchers {
 
     val gameRoutes = WebSocketBuilder2[IO].flatMap(routes)
 
+    "return 200 when the server is up (GET /health)" in {
+      val request = Request[IO](method = Method.GET, uri = uri"/health")
+      val response = gameRoutes
+        .flatMap { gr =>
+          gr.routes.orNotFound.run(request)
+        }
+        .unsafeRunSync()
+      response.status shouldBe Ok
+    }
+
     "return 201 on successful game creation (PUT /games/:game-id)" in {
       val request = Request[IO](method = Method.PUT, uri = uri"/games/new-game-id")
       val response = gameRoutes
