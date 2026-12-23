@@ -1,6 +1,6 @@
-package eu.jjst
+package tictactoe
 
-import eu.jjst.Models.{Coords, Move, Player}
+import tictactoe.Models.{Coords, Move, Player}
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 

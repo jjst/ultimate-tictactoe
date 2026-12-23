@@ -1,4 +1,4 @@
-package eu.jjst
+package tictactoe
 
 import cats.effect.{ExitCode, IO, IOApp, Ref}
 import cats.effect.std.Queue
@@ -38,7 +38,7 @@ object ChatServer extends IOApp {
   }
 
   // Process inputs sequentially so players observe moves in order.
-  private[jjst] def process(
+  private[tictactoe] def process(
       queue: Queue[IO, InputMessage],
       topic: Topic[IO, Delivery],
       games: Ref[IO, GameServerState]

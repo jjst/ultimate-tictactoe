@@ -1,6 +1,6 @@
-package eu.jjst
+package tictactoe
 
-import eu.jjst.Models.{GameId, Move, Player}
+import tictactoe.Models.{GameId, Move, Player}
 
 sealed trait InputMessage {
   val gameId: GameId
