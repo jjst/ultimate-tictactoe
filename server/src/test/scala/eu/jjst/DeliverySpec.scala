@@ -17,7 +17,8 @@ class DeliverySpec extends AnyWordSpec with Matchers {
         GameEvent("a", history),
         GameEvent("a", GameStarted),
         GameEvent("b", MovePlayed(move)),
-        Heartbeat)
+        Heartbeat
+      )
 
       events.flatMap(_.messageFor("a", Player.X)) shouldBe
         List(PlayerJoined(Player.O), GameStarted, KeepAlive)

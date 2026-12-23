@@ -14,3 +14,14 @@ libraryDependencies ++= Seq(
   "ch.qos.logback" % "logback-classic" % "1.5.18",
   "org.scalatest" %% "scalatest" % "3.2.19" % Test
 )
+
+scalacOptions ++= Seq(
+  "-deprecation",
+  "-feature",
+  "-unchecked",
+  "-Xlint",
+  "-Wunused:imports,privates,locals,patvars",
+  "-Werror"
+)
+addCommandAlias("check", ";scalafmtSbtCheck;scalafmtCheckAll;test")
+addCommandAlias("fmt", ";scalafmtSbt;scalafmtAll")
