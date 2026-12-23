@@ -126,6 +126,7 @@ type Msg
     | WaitedForAI
     | RemoteGameMsg GameId.GameId Player RemoteMsg
     | ChoseMainMenuOption MainMenuOption
+    | TutorialMsg Tutorial.Msg
     | ChoseDifficulty AI.Difficulty
     | RequestedMainMenu
     | CheckedServer { number : Int, retries : Int } Bool
@@ -251,6 +252,11 @@ handle msg ({ gameState, gameSettings } as model) =
 
         ChoseMainMenuOption WatchTutorial ->
             ( { model | gameSettings = ViewingTutorial Tutorial.init }
+            , Effect.None
+            )
+
+        TutorialMsg message ->
+            ( { model | gameSettings = ViewingTutorial (Tutorial.update message) }
             , Effect.None
             )
 
@@ -569,16 +575,8 @@ onServerMessage model =
 view : Model -> Browser.Document Msg
 view model =
     let
-        elementsToDisplay =
-            case model.gameSettings of
-                ViewingTutorial m ->
-                    [ Tutorial.view m ]
-
-                _ ->
-                    viewMainElements model
-
         html =
-            div [ HA.class "game" ] elementsToDisplay
+            div [ HA.class "game" ] (viewMainElements model)
     in
     { title = "Ultimate Tic-Tac-Toe"
     , body = [ html ]
@@ -593,6 +591,9 @@ viewMainElements ({ baseUrl, gameState, gameSettings } as model) =
 
         maybeMenu =
             case gameSettings of
+                ViewingTutorial tutorial ->
+                    Just (Tutorial.view { toMsg = TutorialMsg, onClose = RequestedMainMenu } tutorial)
+
                 LocalVsAI ChoosingDifficulty ->
                     Just viewChooseDifficultyMenu
 
@@ -797,8 +798,7 @@ viewMainMenu { gameState, gameSettings, serverCheck } =
                     "O wins! Replay:"
 
         contents =
-            [ -- button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ text "How to play" ]
-              button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ text "1 Player vs AI" ]
+            [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ text "1 Player vs AI" ]
             , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal)) ] [ text "2 Players (local)" ]
             ]
                 ++ (if serverCheck.isUp then
@@ -807,6 +807,7 @@ viewMainMenu { gameState, gameSettings, serverCheck } =
                     else
                         []
                    )
+                ++ [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ text "How to play" ] ]
 
         containerClass =
             if maybeWinner == Nothing then
