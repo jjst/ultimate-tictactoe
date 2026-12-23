@@ -1,0 +1,25 @@
+{
+  "name": "ui",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "format": "elm-format src tests review/src --yes && prettier --write index.html bootstrap.js eslint.config.mjs style.css .stylelintrc.json package.json",
+    "format:check": "elm-format src tests review/src --validate && prettier --check index.html bootstrap.js eslint.config.mjs style.css .stylelintrc.json package.json",
+    "lint": "eslint bootstrap.js eslint.config.mjs --max-warnings 0 && stylelint style.css --max-warnings 0 && elm-review",
+    "test": "elm-test",
+    "build": "elm make src/Main.elm --optimize --output=main.js",
+    "check": "npm run format:check && npm run lint && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "elm": "0.19.1-6",
+    "elm-format": "0.8.8",
+    "elm-review": "2.13.5",
+    "elm-test": "0.19.1-revision9",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3",
+    "stylelint": "18.2.0",
+    "stylelint-config-standard": "41.1.0"
+  }
+}

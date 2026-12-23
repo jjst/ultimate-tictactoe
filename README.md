@@ -1,4 +1,3 @@
-[![Build Status](https://travis-ci.org/jjst/elmtimate-tictactoe.svg?branch=master)](https://travis-ci.org/jjst/elmtimate-tictactoe)
 <a href='http://www.recurse.com' title='Made with love at the Recurse Center'><img src='https://cloud.githubusercontent.com/assets/2883345/11325206/336ea5f4-9150-11e5-9e90-d86ad31993d8.png' height='20px'/></a>
 
 [Play it here!](https://ultimate-tictactoe.live)
@@ -8,33 +7,60 @@ An implementation of [Ultimate Tic-tac-toe](https://mathwithbaddrawings.com/2013
 
 ![A Gif showing the gameplay](https://i.imgur.com/VblIjJ4.gif)
 
-## Install and run
+## Run the UI
 
-If you haven't already done so, install [Elm](http://elm-lang.org/):
-```bash
-$ npm install -g elm@0.19.0
+Install Node.js 24, then run
+
+```sh
+git clone https://github.com/jjst/ultimate-tictactoe.git
+cd ultimate-tictactoe/ui
+npm ci
+npm run check
+npx serve@14.2.4 -s . -l tcp://127.0.0.1:8000
 ```
 
-Then clone the repo:
-```bash
-$ git clone git@github.com:jjst/elmtimate-tictactoe.git
+Open http://127.0.0.1:8000 for single-player or local multiplayer.
+
+## Multiplayer server
+
+The Scala server handles remote games over HTTP and WebSockets.
+From the repository root, with JDK 21 and sbt installed, run
+
+```sh
+cd server
+sbt check
+sbt run
 ```
 
-Then cd to the project folder and compile with:
-```bash
-$ cd elmtimate-tictactoe/
-$ elm make src/Main.elm --output=tictactoe.html
-```
+The server listens on port 8080 by default. Set `PORT` to change it.
 
-If everything goes according to my evil instructions, you should be able to open tictactoe.html with your favourite web browser and play you some ultimate tic-tac-toe!
+For local testing with the UI, temporarily set `remotePlayServerUrl` in
+`ui/bootstrap.js` to `http://127.0.0.1:8080` and reload the page. The old
+Scalingo endpoint is offline. Server hosting is tracked in
+[#26](https://github.com/jjst/ultimate-tictactoe/issues/26).
 
-Note: for actual development, you probably want to use `elm reactor` instead of `elm make`: this will automatically rebuild the project on the fly when changes are made to the source (see the [getting started section](http://elm-lang.org/get-started) of the Elm website).
+## Continuous integration
 
-## Testing
+Pull requests and pushes to `master` run the checks for each changed
+directory. After a successful UI build on `master`, the UI workflow uses
+the `GH_TOKEN` repository secret to publish the built files at the root of
+`gh-pages`. The server workflow runs the Scala tests.
 
-To run the unit tests suite, install and run `elm-test`:
+## Local quality checks
 
-```bash
-$ npm install -g elm-test
-$ elm-test
-```
+| Directory | Check | Apply formatting |
+| --- | --- | --- |
+| `ui/` | `npm ci` then `npm run check` | `npm run format` |
+| `server/` | `sbt check` | `sbt fmt` |
+
+The UI checks formatting with elm-format and Prettier, runs elm-review,
+ESLint and Stylelint, then runs the tests and an optimized Elm build.
+Use `npm run lint` for static analysis alone. CI also runs
+`shellcheck ui/deploy.sh` (shown from the repository root).
+
+The server checks Scala and sbt files with Scalafmt, then compiles and
+tests with compiler linting and fatal warnings. Use `sbt clean check`
+for a full rebuild.
+
+Run `actionlint` from the repository root to check GitHub Actions workflows.
+CI runs actionlint 1.7.9 when a workflow changes.
