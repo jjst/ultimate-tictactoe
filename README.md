@@ -42,9 +42,11 @@ Scalingo endpoint is offline. Server hosting is tracked in
 ## Continuous integration
 
 Pull requests and pushes to `master` run the checks for each changed
-directory. After a successful UI build on `master`, the UI workflow uses
-a short-lived GitHub Actions token to publish the built files at the root of
-`gh-pages` and explicitly request a Pages build. The server workflow runs the Scala tests.
+directory. The UI workflow assembles the static site after testing. On pushes
+to `master`, it uploads the Pages artifact and deploys it through the
+`github-pages` environment. In Settings → Pages, select GitHub Actions as
+the source and manage the custom domain there. No personal token is needed.
+The server workflow runs the Scala checks.
 
 ## Local quality checks
 
@@ -55,8 +57,7 @@ a short-lived GitHub Actions token to publish the built files at the root of
 
 The UI checks formatting with elm-format and Prettier, runs elm-review,
 ESLint and Stylelint, then runs the tests and an optimized Elm build.
-Use `npm run lint` for static analysis alone. CI also runs
-`shellcheck ui/deploy.sh` (shown from the repository root).
+Use `npm run lint` for static analysis alone.
 
 The server checks Scala and sbt files with Scalafmt, then compiles and
 tests with compiler linting and fatal warnings. Use `sbt clean check`

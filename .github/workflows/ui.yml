@@ -25,14 +25,19 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - run: npm ci
-      - run: shellcheck deploy.sh
       - run: npm run check
-      - uses: actions/upload-artifact@v7
+      - name: Assemble Pages site
+        env:
+          CSS_HASH: ${{ hashFiles('ui/style.css') }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          sed "s|\$CSS_HASH|${CSS_HASH:?}|g" index.html > "$RUNNER_TEMP/site/index.html"
+          cp "$RUNNER_TEMP/site/index.html" "$RUNNER_TEMP/site/404.html"
+          cp main.js bootstrap.js style.css "$RUNNER_TEMP/site/"
+      - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'push'
         with:
-          name: compiled-ui
-          path: ui/main.js
-          if-no-files-found: error
+          path: ${{ runner.temp }}/site
 
   publish:
     needs: build
@@ -40,22 +45,12 @@ jobs:
     runs-on: ubuntu-latest
     concurrency: github-pages
     permissions:
-      contents: write
       pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: compiled-ui
-          path: ui
-      - name: Publish to GitHub Pages
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CSS_HASH: ${{ hashFiles('ui/style.css') }}
-        run: |
-          gh auth setup-git
-          bash ui/deploy.sh
-          # Pushes made with GITHUB_TOKEN do not trigger branch-based Pages builds.
-          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      - uses: actions/configure-pages@v6
+      - uses: actions/deploy-pages@v5
+        id: deployment
