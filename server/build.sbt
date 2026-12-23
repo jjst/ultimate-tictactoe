@@ -2,7 +2,7 @@ enablePlugins(JavaAppPackaging)
 
 lazy val http4sVersion = "0.23.30"
 
-organization := "eu.jjst"
+organization := "io.github.jjst"
 scalaVersion := "2.13.16"
 name := "ultimate-tictactoe-server"
 version := sys.env.getOrElse("VERSION", "0.0.0-SNAPSHOT")

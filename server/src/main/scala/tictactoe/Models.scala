@@ -1,10 +1,10 @@
-package eu.jjst
+package tictactoe
 
 import com.typesafe.scalalogging.LazyLogging
-import eu.jjst.GameServerState._
-import eu.jjst.InputMessage.{JoinGame, LeaveGame, PlayMove}
-import eu.jjst.Models._
-import eu.jjst.OutputMessage.{MovePlayed, GameStarted, PlayerJoined, PlayerLeft}
+import tictactoe.GameServerState._
+import tictactoe.InputMessage.{JoinGame, LeaveGame, PlayMove}
+import tictactoe.Models._
+import tictactoe.OutputMessage.{MovePlayed, GameStarted, PlayerJoined, PlayerLeft}
 
 object Models {
   case class Coords(x: Int, y: Int)

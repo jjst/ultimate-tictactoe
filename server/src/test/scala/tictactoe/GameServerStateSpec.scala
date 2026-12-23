@@ -1,8 +1,8 @@
-package eu.jjst
+package tictactoe
 
-import eu.jjst.InputMessage.JoinGame
-import eu.jjst.Models.{Coords, Game, Move, Player}
-import eu.jjst.OutputMessage.{MovePlayed, PlayerJoined}
+import tictactoe.InputMessage.JoinGame
+import tictactoe.Models.{Coords, Game, Move, Player}
+import tictactoe.OutputMessage.{MovePlayed, PlayerJoined}
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 

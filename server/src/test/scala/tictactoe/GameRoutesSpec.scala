@@ -1,4 +1,4 @@
-package eu.jjst
+package tictactoe
 
 import java.net.URI
 import java.net.http.{HttpClient, WebSocket}
@@ -10,7 +10,7 @@ import org.http4s.ember.server.EmberServerBuilder
 import cats.effect.std.Queue
 import cats.effect.unsafe.implicits.global
 import org.http4s.server.websocket.WebSocketBuilder2
-import eu.jjst.Models.{Game, Player}
+import tictactoe.Models.{Game, Player}
 import fs2.concurrent.Topic
 import org.http4s.dsl.io._
 import org.http4s.implicits._

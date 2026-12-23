@@ -1,13 +1,13 @@
-package eu.jjst
+package tictactoe
 
 import cats.effect.{Async, Ref}
 import cats.effect.std.Queue
 import cats.implicits._
 import com.typesafe.scalalogging.LazyLogging
-import eu.jjst.GameServerState.{AlreadyExists, GameDoesNotExist, SlotTaken}
-import eu.jjst.InputMessage.{JoinGame, LeaveGame, PlayMove}
-import eu.jjst.Models._
-import eu.jjst.TextCodecs._
+import tictactoe.GameServerState.{AlreadyExists, GameDoesNotExist, SlotTaken}
+import tictactoe.InputMessage.{JoinGame, LeaveGame, PlayMove}
+import tictactoe.Models._
+import tictactoe.TextCodecs._
 import fs2.concurrent.Topic
 import fs2.{Pipe, Stream}
 import org.http4s.dsl.Http4sDsl
@@ -103,7 +103,7 @@ class GameRoutes[F[_]: Async](
         val input = incoming
           .takeWhile(!_.isInstanceOf[Close])
           .collect { case Text(text, _) =>
-            eu.jjst.Text.decode[Move](text.drop(1).trim)
+            tictactoe.Text.decode[Move](text.drop(1).trim)
           }
           .evalMap {
             case Right(move) => queue.offer(PlayMove(gameId, move))
@@ -114,7 +114,7 @@ class GameRoutes[F[_]: Async](
         val output = events
           .map(_.messageFor(gameId, player))
           .unNone
-          .map(msg => Text(eu.jjst.Text.encode(msg)))
+          .map(msg => Text(tictactoe.Text.encode(msg)))
 
         Stream.eval(queue.offer(JoinGame(gameId, player))).drain ++
           output.mergeHaltBoth(input)
