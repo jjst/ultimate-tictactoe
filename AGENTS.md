@@ -16,7 +16,10 @@ npx serve@14.2.4 -s . -l tcp://127.0.0.1:8000
 
 Open http://127.0.0.1:8000. Serve the UI with a trailing slash so relative
 asset URLs and game links work at the root or under a project path. The entry point is `ui/src/Main.elm`.
-Tests live in `ui/tests/`. The check runs format validation, lint, tests
+It wraps `ui/src/App.elm`, where `init` and `update` return an `Effect`
+(`ui/src/Effect.elm`) instead of a `Cmd`. Add new side effects there.
+Tests live in `ui/tests/`. `AppTest.elm` runs the whole app with
+`elm-program-test`: clicks, time, HTTP and ports, without a browser. The check runs format validation, lint, tests
 and an optimized build. Use `npm run format` to apply formatting.
 Keep generated `ui/main.js` out of Git.
 
