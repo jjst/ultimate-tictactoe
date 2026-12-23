@@ -77,6 +77,7 @@ type RemoteState
     | RemoteError RemoteProblem
     | WaitingForPlayers
     | PlayerDisconnected
+    | Reconnecting { retries : Int }
     | InProgress
 
 
@@ -136,6 +137,7 @@ type RemoteMsg
     | RemoteGameCreated GameServer.CreateGameResult
     | RemoteGameJoined GameServer.JoinGameResult
     | RemoteGameReceivedEvent GameServer.RemoteGameEvent
+    | RetriedJoin
 
 
 update : Msg -> Model -> ( Model, Effect Msg )
@@ -374,8 +376,49 @@ handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
                     -- Try to join as other player
                     joinRemoteGame gameId (Player.opponent player) model
 
+                Remote2Players _ _ (Reconnecting { retries }) ->
+                    if retries > 0 then
+                        ( { model | gameSettings = Remote2Players gameId player (Reconnecting { retries = retries - 1 }) }
+                        , Effect.Sleep 3000 (RemoteGameMsg gameId player RetriedJoin)
+                        )
+
+                    else
+                        failToConnect gameId player model
+
+                Remote2Players _ _ (Joining SecondTry) ->
+                    failToConnect gameId player model
+
+                Remote2Players _ _ Creating ->
+                    failToConnect gameId player model
+
+                Remote2Players _ _ (RemoteError _) ->
+                    ( model
+                    , Effect.None
+                    )
+
                 _ ->
-                    ( { model | gameSettings = Remote2Players gameId player (RemoteError UnexpectedOther) }
+                    if showsMainMenu model then
+                        -- The game is over, keep showing the result
+                        ( model
+                        , Effect.None
+                        )
+
+                    else
+                        -- Hosts may limit how long a connection lasts, and phones
+                        -- drop it when they sleep. The server still has the game.
+                        ( { model | gameSettings = Remote2Players gameId player (Reconnecting { retries = 10 }) }
+                        , Effect.JoinGame model.config.remotePlayServerUrl gameId player
+                        )
+
+        RetriedJoin ->
+            case gameSettings of
+                Remote2Players _ _ (Reconnecting _) ->
+                    ( model
+                    , Effect.JoinGame model.config.remotePlayServerUrl gameId player
+                    )
+
+                _ ->
+                    ( model
                     , Effect.None
                     )
 
@@ -419,6 +462,13 @@ handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
             ( model
             , Effect.None
             )
+
+
+failToConnect : GameId.GameId -> Player -> Model -> ( Model, Effect Msg )
+failToConnect gameId player model =
+    ( { model | gameSettings = Remote2Players gameId player (RemoteError UnexpectedOther) }
+    , Effect.None
+    )
 
 
 chooseGameMode : GameMode.Mode -> Model -> ( Model, Effect Msg )
@@ -542,6 +592,9 @@ viewMainElements ({ baseUrl, gameState, gameSettings } as model) =
                 Remote2Players _ _ (Joining _) ->
                     Just viewCreatingGameMenu
 
+                Remote2Players _ _ (Reconnecting _) ->
+                    Just viewReconnectingMenu
+
                 Remote2Players gameId player WaitingForPlayers ->
                     let
                         gameUrl =
@@ -645,6 +698,17 @@ viewCreatingGameMenu =
             ]
     in
     Window.show title [] contents
+
+
+viewReconnectingMenu : Html Msg
+viewReconnectingMenu =
+    Window.show "Connection lost"
+        []
+        [ div [ HA.class "menu-item" ]
+            [ p [] [ text "Reconnecting..." ]
+            ]
+        , button [ HA.class "menu-item", onClick RequestedMainMenu ] [ text "Cancel" ]
+        ]
 
 
 viewWaitingForPlayerMenu : Url.Url -> Player.Player -> Html Msg

@@ -82,12 +82,29 @@ test("closes the connection when leaving", () => {
   assert.equal(sockets[0].readyState, 3);
 });
 
+test("reports a lost connection once", () => {
+  const { emit, sockets, received } = start();
+  emit("join", "wss://server.example/o");
+  // Browsers send both events when a connection fails.
+  sockets[0].handlers.error?.("failed");
+  sockets[0].handlers.close();
+  assert.deepEqual(received, ["E connection closed"]);
+});
+
+test("does not report a connection closed on purpose", () => {
+  const { emit, sockets, received } = start();
+  emit("join", "wss://server.example/o");
+  emit("leave", null);
+  sockets[0].handlers.close();
+  assert.deepEqual(received, []);
+});
+
 test("ignores messages and errors from a previous connection", () => {
   const { emit, sockets, received } = start();
   emit("join", "wss://server.example/o");
   emit("join", "wss://server.example/x");
   sockets[0].handlers.message({ data: "S" });
-  sockets[0].handlers.error("failed");
+  sockets[0].handlers.close();
   sockets[1].handlers.message({ data: "J X" });
   assert.deepEqual(received, ["J X"]);
 });
