@@ -10,6 +10,7 @@ import AI
 import Browser.Navigation as Nav
 import GameId exposing (GameId)
 import GameServer
+import Invitation
 import Player exposing (Player)
 import Process
 import Task
@@ -28,6 +29,8 @@ type Effect msg
     | JoinGame GameServer.ServerUrl GameId Player
     | LeaveGame
     | PlayMove Player UltimateTicTacToe.Move
+    | CopyLink String
+    | ShareLink String
 
 
 perform : Nav.Key -> Effect msg -> Cmd msg
@@ -65,3 +68,9 @@ perform key effect =
 
         PlayMove player move ->
             GameServer.playMove player move
+
+        CopyLink link ->
+            Invitation.copyLink link
+
+        ShareLink link ->
+            Invitation.shareLink link

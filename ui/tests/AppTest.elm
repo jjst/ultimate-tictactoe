@@ -40,9 +40,14 @@ start =
 
 
 startWith : Maybe String -> String -> Game
-startWith remotePlayServerUrl path =
+startWith remotePlayServerUrl =
+    startWithConfig { basePath = "/project/", remotePlayServerUrl = remotePlayServerUrl, canShare = False }
+
+
+startWithConfig : App.Config -> String -> Game
+startWithConfig config path =
     ProgramTest.createApplication
-        { init = \config url _ -> App.init config url
+        { init = \flags url _ -> App.init flags url
         , view = App.view
         , update = App.update
         , onUrlRequest = always App.Ignored
@@ -51,7 +56,7 @@ startWith remotePlayServerUrl path =
         |> ProgramTest.withBaseUrl ("https://game.example/project/" ++ path)
         |> ProgramTest.withSimulatedEffects simulateEffect
         |> ProgramTest.withSimulatedSubscriptions simulateSubscriptions
-        |> ProgramTest.start { basePath = "/project/", remotePlayServerUrl = remotePlayServerUrl }
+        |> ProgramTest.start config
 
 
 simulateEffect : Effect App.Msg -> ProgramTest.SimulatedEffect App.Msg
@@ -108,15 +113,24 @@ simulateEffect effect =
             SimulatedEffect.Ports.send "sendGameMessage"
                 (Encode.string (Player.toString player))
 
+        Effect.CopyLink link ->
+            SimulatedEffect.Ports.send "copyLink" (Encode.string link)
+
+        Effect.ShareLink link ->
+            SimulatedEffect.Ports.send "shareLink" (Encode.string link)
+
 
 simulateSubscriptions : App.Model -> ProgramTest.SimulatedSub App.Msg
 simulateSubscriptions model =
-    case App.onServerMessage model of
-        Just toMsg ->
-            SimulatedEffect.Ports.subscribe "gameMessageReceiver" Decode.string toMsg
+    SimulatedEffect.Sub.batch
+        [ SimulatedEffect.Ports.subscribe "linkCopied" Decode.bool App.onLinkCopied
+        , case App.onServerMessage model of
+            Just toMsg ->
+                SimulatedEffect.Ports.subscribe "gameMessageReceiver" Decode.string toMsg
 
-        Nothing ->
-            SimulatedEffect.Sub.none
+            Nothing ->
+                SimulatedEffect.Sub.none
+        ]
 
 
 
@@ -165,6 +179,11 @@ serverIsUp =
 serverIsDown : Game -> Game
 serverIsDown =
     ProgramTest.simulateHttpResponse "GET" (serverUrl ++ "/health") Test.Http.networkError
+
+
+invitationLink : String
+invitationLink =
+    "https://game.example/project/?game=ABCD"
 
 
 remoteOption : List Test.Html.Selector.Selector
@@ -368,12 +387,39 @@ tests =
                         |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
                         |> fromServer "J X"
                         |> ProgramTest.ensureBrowserUrl (Expect.equal "https://game.example/project/?game=ABCD")
-                        |> ProgramTest.ensureViewHas [ attribute (HA.value "https://game.example/project/?game=ABCD") ]
+                        |> ProgramTest.ensureViewHas [ text invitationLink ]
                         |> fromServer "J O"
                         |> fromServer "S"
                         |> ensureTurn "X"
                         |> clickEmptyCell "active-board" 0
                         |> ProgramTest.expectOutgoingPortValues "sendGameMessage" Decode.string (Expect.equal [ "X" ])
+            , test "copies the invitation link and says so for a moment" <|
+                \_ ->
+                    start "?game=ABCD"
+                        |> fromServer "J O"
+                        |> ProgramTest.ensureViewHasNot [ text "Share link" ]
+                        |> ProgramTest.clickButton "Copy link"
+                        |> ProgramTest.ensureOutgoingPortValues "copyLink" Decode.string (Expect.equal [ invitationLink ])
+                        |> ProgramTest.simulateIncomingPort "linkCopied" (Encode.bool True)
+                        |> ProgramTest.ensureViewHas [ text "Link copied!" ]
+                        |> ProgramTest.advanceTime 2000
+                        |> ProgramTest.expectViewHas [ text "Copy link" ]
+            , test "says when the invitation link cannot be copied" <|
+                \_ ->
+                    start "?game=ABCD"
+                        |> fromServer "J O"
+                        |> ProgramTest.clickButton "Copy link"
+                        |> ProgramTest.simulateIncomingPort "linkCopied" (Encode.bool False)
+                        |> ProgramTest.expectViewHas [ text "Couldn't copy the link" ]
+            , test "shares the invitation link if the browser can, also when the opponent leaves" <|
+                \_ ->
+                    startWithConfig { basePath = "/project/", remotePlayServerUrl = Just serverUrl, canShare = True } "?game=ABCD"
+                        |> fromServer "J O"
+                        |> ProgramTest.clickButton "Share link"
+                        |> fromServer "S"
+                        |> fromServer "L X"
+                        |> ProgramTest.clickButton "Share link"
+                        |> ProgramTest.expectOutgoingPortValues "shareLink" Decode.string (Expect.equal [ invitationLink, invitationLink ])
             , test "starts on an empty board after another game" <|
                 \_ ->
                     start ""

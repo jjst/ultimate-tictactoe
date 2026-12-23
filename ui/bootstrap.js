@@ -3,6 +3,7 @@ const app = Elm.Main.init({
     basePath: new URL(".", document.currentScript.src).pathname,
     remotePlayServerUrl:
       "https://ultimate-tictactoe-server-444118021172.europe-west1.run.app",
+    canShare: typeof navigator.share === "function",
   },
 });
 
@@ -47,5 +48,27 @@ app.ports.leaveRemoteGame.subscribe(disconnect);
 app.ports.sendGameMessage.subscribe(function (message) {
   if (socket && socket.readyState === WebSocket.OPEN) {
     socket.send(message);
+  }
+});
+
+async function copyLink(link) {
+  try {
+    await navigator.clipboard.writeText(link);
+    app.ports.linkCopied.send(true);
+  } catch {
+    app.ports.linkCopied.send(false);
+  }
+}
+
+app.ports.copyLink.subscribe(copyLink);
+
+app.ports.shareLink.subscribe(async function (link) {
+  try {
+    await navigator.share({ title: "Ultimate Tic-Tac-Toe", url: link });
+  } catch (err) {
+    // An "AbortError" means that the player closed the share menu.
+    if (err.name !== "AbortError") {
+      await copyLink(link);
+    }
   }
 });
