@@ -5,7 +5,7 @@ import cats.effect._
 import cats.effect.concurrent.Ref
 import cats.implicits._
 import com.typesafe.scalalogging.LazyLogging
-import eu.jjst.OutputMessage.KeepAlive
+import eu.jjst.Delivery.Heartbeat
 import fs2.Stream
 import fs2.concurrent.{ Queue, Topic }
 import org.http4s.{ HttpRoutes, Request, Response }
@@ -28,11 +28,11 @@ object ChatServer extends IOApp with LazyLogging {
       .flatMap(s => Try(s.toInt).toOption) // Ignore any integer parse errors
       .getOrElse(8080)
 
-    val initialMessage = KeepAlive
+    val initialMessage = Heartbeat
     for { // Synchronization objects must be created at a level where they can be shared with every object that needs them
       _ <- IO(logger.debug("Starting server"))
       queue <- Queue.unbounded[IO, InputMessage];
-      topic <- Topic[IO, OutputMessage](initialMessage);
+      topic <- Topic[IO, Delivery](initialMessage);
 
       // There are a few ways to represent state in this model. We choose functional references so that the
       // state can be referenced in multiple locations. If the state is only needed in a single location
@@ -45,7 +45,7 @@ object ChatServer extends IOApp with LazyLogging {
         val httpStream = ServerStream.stream[IO](httpPort, ref, queue, topic)
 
         // Stream to keep alive idle WebSockets
-        val keepAlive = Stream.awakeEvery[IO](30.seconds).map(_ => KeepAlive).through(topic.publish)
+        val keepAlive = Stream.awakeEvery[IO](30.seconds).map(_ => Heartbeat).through(topic.publish)
 
         // Stream to process items from the queue and publish the results to the topic
         // 1. Dequeue
@@ -57,7 +57,7 @@ object ChatServer extends IOApp with LazyLogging {
             .evalTap { msg =>
               IO(logger.debug(s"Received input message: $msg"))
             }
-            .evalMap(msg => ref.modify(_.update(msg)))
+            .evalMap(msg => ref.modify(_.update(msg)).map(_.map(Delivery.GameEvent(msg.gameId, _))))
             .flatMap(Stream.emits)
             .evalTap { msg =>
               IO(logger.debug(s"Sending output message: $msg"))
@@ -78,7 +78,7 @@ object ServerStream {
     port: Int,
     games: Ref[F, GameServerState],
     queue: Queue[F, InputMessage],
-    topic: Topic[F, OutputMessage]): fs2.Stream[F, ExitCode] = {
+    topic: Topic[F, Delivery]): fs2.Stream[F, ExitCode] = {
     val routes = Logger.httpRoutes(logHeaders = true, logBody = true)(CORS(new GameRoutes[F](games, queue, topic).routes))
     BlazeServerBuilder[F]
       .bindHttp(port, "0.0.0.0")

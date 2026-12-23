@@ -3,7 +3,7 @@ package eu.jjst
 import cats.effect.IO
 import cats.effect.concurrent.Ref
 import eu.jjst.Models.{ Game, Player }
-import eu.jjst.OutputMessage.KeepAlive
+import eu.jjst.Delivery.Heartbeat
 import fs2.concurrent.{ Queue, Topic }
 import org.http4s.dsl.io._
 import org.http4s.implicits._
@@ -17,10 +17,10 @@ class GameRoutesSpec extends WordSpec with Matchers with ScalaFutures {
   implicit val cs = IO.contextShift(ExecutionContext.global)
 
   "GameRoutes" should {
-    val initialMessage = KeepAlive
+    val initialMessage = Heartbeat
     val gameRoutes = for {
       queue <- Queue.unbounded[IO, InputMessage];
-      topic <- Topic[IO, OutputMessage](initialMessage)
+      topic <- Topic[IO, Delivery](initialMessage)
       ref <- Ref.of[IO, GameServerState](
         GameServerState(Map(
           "valid-existing-game-id" -> Game.create(),

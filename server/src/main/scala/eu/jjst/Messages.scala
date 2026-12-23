@@ -37,3 +37,20 @@ object OutputMessage {
     override def forPlayer(p: Player): Boolean = true //FIXME
   }
 }
+
+// Routing metadata stays on the server and never changes the wire format.
+sealed trait Delivery {
+  def messageFor(game: GameId, player: Player): Option[OutputMessage]
+}
+
+object Delivery {
+  case object Heartbeat extends Delivery {
+    def messageFor(game: GameId, player: Player): Option[OutputMessage] =
+      Some(OutputMessage.KeepAlive)
+  }
+
+  case class GameEvent(gameId: GameId, message: OutputMessage) extends Delivery {
+    def messageFor(game: GameId, player: Player): Option[OutputMessage] =
+      Option.when(gameId == game && message.forPlayer(player))(message)
+  }
+}

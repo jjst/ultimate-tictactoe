@@ -22,7 +22,7 @@ import org.http4s.{ HttpRoutes, MediaType, Response }
 class GameRoutes[F[_]: Sync: ContextShift](
   gameServerState: Ref[F, GameServerState],
   queue: Queue[F, InputMessage],
-  topic: Topic[F, OutputMessage]) extends Http4sDsl[F] with LazyLogging {
+  topic: Topic[F, Delivery]) extends Http4sDsl[F] with LazyLogging {
 
   private val blocker = {
     val numBlockingThreadsForFilesystem = 4
@@ -111,7 +111,7 @@ class GameRoutes[F[_]: Sync: ContextShift](
     val toClient =
       topic
         .subscribe(1000)
-        .filter(_.forPlayer(player))
+        .map(_.messageFor(gameId, player)).unNone
         .map(msg => Text(eu.jjst.Text.encode(msg)))
 
     // Function that converts a stream of one type to another. Effectively an external "map" function
