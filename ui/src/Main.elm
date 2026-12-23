@@ -2,8 +2,6 @@ module Main exposing (main)
 
 import AI
 import Browser
-import Browser.Dom
-import Browser.Events
 import Browser.Navigation as Nav
 import GameId
 import GameMode
@@ -16,7 +14,6 @@ import Process
 import Sizes
 import Svg exposing (svg)
 import Svg.Attributes as SA
-import SvgUtils
 import Task
 import Tutorial
 import UltimateTicTacToe
@@ -61,7 +58,6 @@ type alias Model =
     , config : Config
     , gameState : UltimateTicTacToe.GameState
     , gameSettings : GameSettings
-    , windowSize : WindowSize
     }
 
 
@@ -100,32 +96,25 @@ init conf url key =
             , config = conf
             , gameState = UltimateTicTacToe.init
             , gameSettings = NotYetSelected
-            , windowSize = { width = 0, height = 0 }
             }
     in
     case UrlUtils.gameId conf.basePath url of
         Nothing ->
             ( model
-            , getInitialWindowSize
+            , Cmd.none
             )
 
         Just gameId ->
             joinRemoteGame gameId Player.O model
-                |> Tuple.mapSecond (\msg -> Cmd.batch [ getInitialWindowSize, msg ])
 
 
 
 -- UPDATE
 
 
-type alias WindowSize =
-    { width : Int, height : Int }
-
-
 type Msg
     = PerformedMove Player UltimateTicTacToe.Move
     | WaitedForAI
-    | NewWindowSize WindowSize
     | RemoteGameMsg GameId.GameId Player RemoteMsg
     | ChoseMainMenuOption MainMenuOption
     | ChoseDifficulty AI.Difficulty
@@ -146,7 +135,7 @@ type RemoteMsg
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
-update msg ({ config, gameState, gameSettings, windowSize } as model) =
+update msg ({ config, gameState, gameSettings } as model) =
     case msg of
         WaitedForAI ->
             case gameSettings of
@@ -209,11 +198,6 @@ update msg ({ config, gameState, gameSettings, windowSize } as model) =
                     ( { model | gameState = newState }
                     , cmd
                     )
-
-        NewWindowSize size ->
-            ( { model | windowSize = size }
-            , Cmd.none
-            )
 
         RequestedMainMenu ->
             ( { model | gameSettings = NotYetSelected }
@@ -380,11 +364,6 @@ chooseDifficulty difficulty model =
     )
 
 
-getInitialWindowSize : Cmd Msg
-getInitialWindowSize =
-    Task.perform (\viewport -> NewWindowSize { width = round viewport.viewport.width, height = round viewport.viewport.height }) Browser.Dom.getViewport
-
-
 getAIMove : AI.Difficulty -> UltimateTicTacToe.GameState -> Cmd Msg
 getAIMove difficulty currentBoard =
     AI.nextMove moveOrIgnore difficulty currentBoard
@@ -404,76 +383,44 @@ moveOrIgnore maybeMove =
 -- SUBSCRIPTIONS
 
 
-onWindowResize : Sub Msg
-onWindowResize =
-    Browser.Events.onResize (\w h -> NewWindowSize { width = w, height = h })
-
-
 subscriptions : Model -> Sub Msg
 subscriptions model =
     case model.gameSettings of
         Remote2Players gameId player _ ->
-            Sub.batch
-                [ onWindowResize
-                , GameServer.onRemoteGameEvent gameId (\e -> RemoteGameMsg gameId player (RemoteGameReceivedEvent e))
-                ]
+            GameServer.onRemoteGameEvent gameId (\e -> RemoteGameMsg gameId player (RemoteGameReceivedEvent e))
 
         _ ->
-            onWindowResize
+            Sub.none
 
 
 
 -- VIEW
 
 
-appendMaybe : List a -> Maybe a -> List a
-appendMaybe list maybe =
-    case maybe of
-        Just value ->
-            list ++ [ value ]
-
-        Nothing ->
-            list
-
-
 view : Model -> Browser.Document Msg
-view ({ gameSettings, windowSize } as model) =
+view model =
     let
-        minSize =
-            -- The initial viewport is zero until Browser.Dom.getViewport returns.
-            toFloat (max 1 (min windowSize.width windowSize.height - 5))
-
-        size =
-            String.fromFloat minSize
-
-        mainDivStyles =
-            [ HA.style "margin" "auto"
-            , HA.style "position" "relative"
-            , HA.style "width" (size ++ "px")
-            , HA.style "height" (size ++ "px")
-            ]
-
         elementsToDisplay =
-            case gameSettings of
+            case model.gameSettings of
                 ViewingTutorial m ->
                     [ Tutorial.view m ]
 
                 _ ->
-                    viewMainElements minSize model
+                    viewMainElements model
 
         html =
-            div mainDivStyles elementsToDisplay
+            div [ HA.class "game" ] elementsToDisplay
     in
     { title = "Ultimate Tic-Tac-Toe"
     , body = [ html ]
     }
 
 
-viewMainElements : Float -> Model -> List (Html Msg)
-viewMainElements minSize { baseUrl, gameState, gameSettings } =
+viewMainElements : Model -> List (Html Msg)
+viewMainElements { baseUrl, gameState, gameSettings } =
     let
         gameBoardView =
-            viewGameState minSize gameSettings gameState
+            viewGameState gameSettings gameState
 
         maybeMenu =
             case ( gameSettings, UltimateTicTacToe.winner gameState.board ) of
@@ -511,11 +458,18 @@ viewMainElements minSize { baseUrl, gameState, gameSettings } =
 
                 _ ->
                     Nothing
-
-        elementsToDisplay =
-            appendMaybe [ gameBoardView ] maybeMenu
     in
-    elementsToDisplay
+    [ gameBoardView
+    , Maybe.withDefault (viewTurn gameState.currentPlayer) maybeMenu
+    ]
+
+
+viewTurn : Player -> Html Msg
+viewTurn player =
+    div [ HA.class "turn", HA.attribute "role" "status" ]
+        [ Html.span [ HA.classList [ ( "turn-mark", True ), ( "circle", player == O ) ] ] [ text (Player.toString player) ]
+        , text "to play"
+        ]
 
 
 viewError : RemoteProblem -> Html Msg
@@ -640,17 +594,11 @@ viewMainMenu maybeWinner =
     Window.show title [ HA.class containerClass ] contents
 
 
-viewGameState : Float -> GameSettings -> UltimateTicTacToe.GameState -> Html Msg
-viewGameState minSize gameSettings gameState =
+viewGameState : GameSettings -> UltimateTicTacToe.GameState -> Html Msg
+viewGameState gameSettings gameState =
     let
-        baseBoardSize =
-            Sizes.boardSize |> toFloat
-
-        scale =
-            minSize / baseBoardSize
-
         size =
-            String.fromFloat minSize
+            String.fromInt Sizes.boardSize
 
         cursorStyle =
             case gameSettings of
@@ -691,11 +639,9 @@ viewGameState minSize gameSettings gameState =
 
         svgView =
             UltimateTicTacToe.svgView msgType playingAs gameState
-                |> SvgUtils.scale scale
     in
     svg
         [ SA.viewBox ("0 0 " ++ size ++ " " ++ size)
-        , SA.width (size ++ "px")
         , HA.style "cursor" cursorStyle
         ]
         [ svgView ]
