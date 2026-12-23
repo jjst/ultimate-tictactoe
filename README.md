@@ -46,6 +46,8 @@ is tracked in
 that has billing enabled, run from the repository root
 
 ```sh
+gcloud iam service-accounts create ultimate-tictactoe-server
+
 gcloud run deploy ultimate-tictactoe-server \
   --source server \
   --region europe-west1 \
@@ -56,11 +58,15 @@ gcloud run deploy ultimate-tictactoe-server \
   --cpu 1 \
   --memory 512Mi \
   --timeout 3600 \
-  --set-env-vars TRUSTED_PROXIES=1
+  --set-env-vars TRUSTED_PROXIES=1 \
+  --service-account "ultimate-tictactoe-server@$(gcloud config get-value project).iam.gserviceaccount.com"
 ```
 
 Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
 
+- Create the service account once, and give it no roles: the server needs no
+  access to Google Cloud. The default account may be able to change the whole
+  project.
 - Keep a single instance: games are held in memory, so two instances would
   not share them. They are lost when the server stops, which happens when
   nobody is connected, and on each deployment.
