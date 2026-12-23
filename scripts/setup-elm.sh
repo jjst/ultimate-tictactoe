@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install Elm and elm-test, and download the project's Elm packages.
+# Set up Elm in a Claude Code cloud session. See AGENTS.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

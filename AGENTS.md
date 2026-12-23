@@ -4,23 +4,27 @@ Ultimate Tic-Tac-Toe, a browser game written in Elm 0.19.1. The app's entry poin
 
 ## Set up
 
+With Node.js installed:
+
+```bash
+npm install -g elm@0.19.1-6 elm-test@0.19.1
+```
+
+Elm downloads the project's packages on the first build.
+
+### In Claude Code cloud sessions
+
+Run this instead. It also needs Python 3 and `curl`:
+
 ```bash
 scripts/setup-elm.sh
 ```
 
-This needs Node.js, Python 3 and `curl`. It installs `elm` and `elm-test` globally with npm, then downloads the packages listed in `elm.json`.
+It works around a problem seen in those sessions (December 2026), where `elm make` fails with `PROBLEM DOWNLOADING PACKAGE` and `400 Bad Request`. The error comes from the session's GitHub proxy, which rejects the trailing `/` in the package URLs. It is not known to happen anywhere else.
 
-### If Elm can't download packages
+If the dependencies in `elm.json` change, run `scripts/elm-fetch-packages elm.json` again. `elm install` may fail for the same reason; if it does, add the package to `elm.json` by hand, including its indirect dependencies, then run the script.
 
-`elm make` may fail with `PROBLEM DOWNLOADING PACKAGE` and `400 Bad Request`. Elm requests GitHub URLs that end in `/`, and some proxies reject them, including the one in Claude Code cloud sessions. Download the packages with the script instead:
-
-```bash
-scripts/elm-fetch-packages elm.json
-```
-
-Run it again whenever the dependencies in `elm.json` change. `elm install` can fail for the same reason; if it does, add the package to `elm.json` by hand, including its indirect dependencies, then run the script.
-
-The script needs access to `package.elm-lang.org`, `github.com` and `codeload.github.com`.
+If plain `elm make` works in a new cloud session, the workaround is no longer needed: delete `scripts/` and this section.
 
 ## Build and test
 

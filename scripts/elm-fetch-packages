@@ -1,9 +1,9 @@
 #!/usr/bin/env -S python3 -I
 """Download the Elm packages listed in one or more elm.json files into Elm's cache.
 
-Elm requests GitHub zipball URLs ending in "/", which some proxies reject, including
-the one in Claude Code cloud sessions. This fetches the same archives without the
-slash and checks them against the hashes published by package.elm-lang.org.
+Workaround for Claude Code cloud sessions, whose GitHub proxy rejects the trailing "/"
+in Elm's package URLs. This fetches the same archives without the slash and checks them
+against the hashes published by package.elm-lang.org. Not needed elsewhere.
 
 Usage: scripts/elm-fetch-packages elm.json [other/elm.json ...]
 """
