@@ -12,19 +12,7 @@ npm install -g elm@0.19.1-6 elm-test@0.19.1
 
 Elm downloads the project's packages on the first build.
 
-### In Claude Code cloud sessions
-
-Run this instead. It also needs Python 3 and `curl`:
-
-```bash
-scripts/setup-elm.sh
-```
-
-It works around a problem seen in those sessions (December 2026), where `elm make` fails with `PROBLEM DOWNLOADING PACKAGE` and `400 Bad Request`. The error comes from the session's GitHub proxy, which rejects the trailing `/` in the package URLs. It is not known to happen anywhere else.
-
-If the dependencies in `elm.json` change, run `scripts/elm-fetch-packages elm.json` again. `elm install` may fail for the same reason; if it does, add the package to `elm.json` by hand, including its indirect dependencies, then run the script.
-
-If plain `elm make` works in a new cloud session, the workaround is no longer needed: delete `scripts/` and this section.
+In Claude Code cloud sessions, that download can fail with `400 Bad Request`, because the session's GitHub proxy rejects the trailing `/` in Elm's package URLs (seen in December 2026). It is not a problem with this project. Use a cloud environment that downloads the packages in its setup script.
 
 ## Build and test
 
