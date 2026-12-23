@@ -2,9 +2,10 @@ package tictactoe
 
 import java.net.URI
 import java.net.http.{HttpClient, WebSocket}
-import java.util.concurrent.{LinkedBlockingQueue, TimeUnit}
+import java.util.concurrent.{ExecutionException, LinkedBlockingQueue, TimeUnit}
 
 import cats.effect.IO
+import cats.syntax.all._
 import com.comcast.ip4s._
 import org.http4s.ember.server.EmberServerBuilder
 import cats.effect.unsafe.implicits.global
@@ -13,10 +14,15 @@ import tictactoe.Models.Player
 import org.http4s.dsl.io._
 import org.http4s.implicits._
 import org.http4s.{Header, Headers, Method, Request, Uri}
+import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
-class GameRoutesSpec extends AnyWordSpec with Matchers {
+import scala.concurrent.duration._
+
+class GameRoutesSpec extends AnyWordSpec with Matchers with Eventually {
+  implicit override val patienceConfig: PatienceConfig = PatienceConfig(5.seconds, 50.millis)
+
   "GameRoutes" should {
     // One game with nobody in it and one with both places taken
     val games = for {
@@ -27,7 +33,10 @@ class GameRoutesSpec extends AnyWordSpec with Matchers {
       _ <- games.connect("valid-full-game-id", Player.O).allocated
     } yield games
 
-    def routes(ws: WebSocketBuilder2[IO]) = games.map(new GameRoutes[IO](_, ws))
+    def routes(ws: WebSocketBuilder2[IO]) = for {
+      games <- games
+      limits <- VisitorLimits.create[IO](trustedProxies = 0, maxNewGames = 2)
+    } yield new GameRoutes[IO](games, limits, ws)
 
     val gameRoutes = WebSocketBuilder2[IO].flatMap(routes)
 
@@ -174,15 +183,45 @@ class GameRoutesSpec extends AnyWordSpec with Matchers {
         client.close()
       }
 
+    "return 429 to a visitor who creates too many games" in {
+      val statuses = gameRoutes
+        .flatMap { gr =>
+          List("a", "b", "c").traverse { id =>
+            gr.routes.orNotFound
+              .run(Request[IO](method = Method.PUT, uri = Uri.unsafeFromString(s"/games/$id")))
+              .map(_.status)
+          }
+        }
+        .unsafeRunSync()
+      statuses shouldBe List(Created, Created, TooManyRequests)
+    }
+
+    "refuse a visitor's extra connections until one closes" in
+      serve(
+        maxConnections = 1,
+        test = { base =>
+          val x = new Client(s"$base/games/valid-existing-game-id/ws/x")
+          x.next() shouldBe "J X"
+          an[ExecutionException] should be thrownBy
+            new Client(s"$base/games/valid-existing-game-id/ws/o")
+          x.close()
+          eventually {
+            val o = new Client(s"$base/games/valid-existing-game-id/ws/o")
+            o.next() shouldBe "J O"
+            o.close()
+          }
+        }
+      )
+
     // The HTTP server performs the handshake, not the route in isolation.
-    def serve(test: String => Any): Unit =
-      games
-        .flatMap { games =>
+    def serve(test: String => Any, maxConnections: Int = 20): Unit =
+      (games, VisitorLimits.create[IO](trustedProxies = 0, maxConnections = maxConnections))
+        .flatMapN { (games, limits) =>
           EmberServerBuilder
             .default[IO]
             .withHost(ipv4"127.0.0.1")
             .withPort(port"0")
-            .withHttpWebSocketApp(ws => new GameRoutes[IO](games, ws).routes.orNotFound)
+            .withHttpWebSocketApp(ws => new GameRoutes[IO](games, limits, ws).routes.orNotFound)
             .build
             .use(server => IO.blocking(test(s"ws://127.0.0.1:${server.address.getPort}")))
         }

@@ -13,8 +13,11 @@ import tictactoe.GameServerState.{AlreadyExists, GameDoesNotExist, SlotTaken, To
 import tictactoe.Models._
 import tictactoe.TextCodecs._
 
-class GameRoutes[F[_]: Async](games: GameServer[F], ws: WebSocketBuilder2[F])
-    extends Http4sDsl[F]
+class GameRoutes[F[_]: Async](
+    games: GameServer[F],
+    limits: VisitorLimits[F],
+    ws: WebSocketBuilder2[F]
+) extends Http4sDsl[F]
     with LazyLogging {
 
   val routes: HttpRoutes[F] =
@@ -23,18 +26,27 @@ class GameRoutes[F[_]: Async](games: GameServer[F], ws: WebSocketBuilder2[F])
       case GET -> Root / "health" =>
         Ok()
 
-      case PUT -> Root / "games" / gameId if isValidGameId(gameId) =>
-        games.createGame(gameId).flatMap {
-          case Right(_)            => Created()
-          case Left(AlreadyExists) => Conflict()
-          case Left(TooManyGames)  => ServiceUnavailable()
-        }
+      case request @ PUT -> Root / "games" / gameId if isValidGameId(gameId) =>
+        limits
+          .allowNewGame(limits.visitor(request))
+          .ifM(
+            games.createGame(gameId).flatMap {
+              case Right(_)            => Created()
+              case Left(AlreadyExists) => Conflict()
+              case Left(TooManyGames)  => ServiceUnavailable()
+            },
+            TooManyRequests()
+          )
       // Bind a WebSocket connection for a user
-      case GET -> Root / "games" / gameId / "ws" / p =>
+      case request @ GET -> Root / "games" / gameId / "ws" / p =>
         parsePlayer(p) match {
           case Some(player) =>
             games.canJoin(gameId, player).flatMap {
-              case Right(_)               => createGameWebsocket(gameId, player)
+              case Right(_) =>
+                val visitor = limits.visitor(request)
+                limits
+                  .canConnect(visitor)
+                  .ifM(createGameWebsocket(gameId, player, visitor), TooManyRequests())
               case Left(GameDoesNotExist) => NotFound()
               case Left(SlotTaken)        => Conflict()
             }
@@ -50,10 +62,10 @@ class GameRoutes[F[_]: Async](games: GameServer[F], ws: WebSocketBuilder2[F])
       case _   => None
     }
 
-  private def createGameWebsocket(gameId: GameId, player: Player): F[Response[F]] = {
+  private def createGameWebsocket(gameId: GameId, player: Player, visitor: String): F[Response[F]] = {
     // Join only once the socket is open: a request that never becomes a WebSocket
     // must not take the player's place.
-    val exchange: Pipe[F, WebSocketFrame, WebSocketFrame] = incoming =>
+    def play(incoming: Stream[F, WebSocketFrame]): Stream[F, WebSocketFrame] =
       Stream.resource(games.connect(gameId, player)).flatMap {
         // Another connection got there first
         case Left(_) => Stream.empty
@@ -72,6 +84,13 @@ class GameRoutes[F[_]: Async](games: GameServer[F], ws: WebSocketBuilder2[F])
           connection.messages
             .map(msg => Text(tictactoe.Text.encode(msg)))
             .mergeHaltBoth(input)
+      }
+
+    // Counted for as long as the socket is open, even if the game has dropped it.
+    val exchange: Pipe[F, WebSocketFrame, WebSocketFrame] = incoming =>
+      Stream.resource(limits.connection(visitor)).flatMap {
+        case true  => play(incoming)
+        case false => Stream.empty
       }
 
     // Moves are about ten bytes long.

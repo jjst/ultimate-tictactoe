@@ -55,7 +55,8 @@ gcloud run deploy ultimate-tictactoe-server \
   --concurrency 500 \
   --cpu 1 \
   --memory 512Mi \
-  --timeout 3600
+  --timeout 3600 \
+  --set-env-vars TRUSTED_PROXIES=1
 ```
 
 Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
@@ -67,6 +68,21 @@ Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
   UI then reconnects, and the server sends the game back.
 - The server deletes a game once nobody has been connected to it for an hour,
   and holds at most 10,000 games.
+- Each IP address can hold 20 connections and create 10 games per minute.
+  `TRUSTED_PROXIES` is the number of proxies that add an address to
+  `X-Forwarded-For`: 1 for Cloud Run alone, 2 behind a Google load balancer.
+  Without it, everyone shares the limits of the proxy's address.
+- Google does not document this header for Cloud Run alone, so check it after
+  deploying. Run the following from one network. It must end with 429s, or a
+  visitor can dodge the limits with a fake address. Then create a remote game
+  from another network, such as a phone: it must still work.
+
+  ```sh
+  for i in $(seq 15); do
+    curl -s -o /dev/null -w '%{http_code}\n' -X PUT \
+      -H "X-Forwarded-For: 192.0.2.$i" "$SERVER_URL/games/limit-check-$i"
+  done
+  ```
 
 ## Continuous integration
 
