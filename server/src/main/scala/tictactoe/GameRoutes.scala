@@ -12,10 +12,13 @@ import tictactoe.GameServerState.{AlreadyExists, GameDoesNotExist, SlotTaken, To
 import tictactoe.Models._
 import tictactoe.TextCodecs._
 
+import scala.concurrent.duration._
+
 class GameRoutes[F[_]: Async](
     games: GameServer[F],
     limits: VisitorLimits[F],
-    ws: WebSocketBuilder2[F]
+    ws: WebSocketBuilder2[F],
+    pingEvery: FiniteDuration = 20.seconds
 ) extends Http4sDsl[F] {
   // A game has at most 81 moves, shared by two players.
   private val MaxMessages = 500L
@@ -97,6 +100,8 @@ class GameRoutes[F[_]: Async](
       }
 
     // Moves are about ten bytes long.
-    ws.withMaxMessageSize(1024).build(exchange)
+    // Ember hangs up when it receives nothing for a minute, and players may think for longer.
+    // Browsers answer pings by themselves, which also shows that they are still there.
+    ws.withMaxMessageSize(1024).withHeartbeat(pingEvery).build(exchange)
   }
 }
