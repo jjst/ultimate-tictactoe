@@ -58,7 +58,8 @@ jobs:
             --min-instances 0 --max-instances 1 --concurrency 500 \
             --cpu 1 --memory 512Mi --timeout 3600 \
             --set-env-vars TRUSTED_PROXIES=1 \
-            --service-account "$SERVICE@$PROJECT.iam.gserviceaccount.com"
+            --service-account "$SERVICE@$PROJECT.iam.gserviceaccount.com" \
+            --build-service-account "projects/$PROJECT/serviceAccounts/tictactoe-builder@$PROJECT.iam.gserviceaccount.com"
       - name: Check server health
         run: |
           url=$(gcloud run services describe "$SERVICE" --project "$PROJECT" \

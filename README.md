@@ -49,8 +49,8 @@ A failed health check does not roll back the revision.
 #### Enable CI for the existing service
 
 Before merging the workflow, select the production project (number
-`444118021172`) in gcloud. As a project administrator, run once from the
-repository root
+`444118021172`) in gcloud. As a project administrator, run from the
+repository root (it is safe to run again)
 
 ```sh
 bash server/setup-deploy.sh
@@ -60,9 +60,10 @@ In GitHub Settings → Secrets and variables → Actions → Variables, set
 `GCP_PROJECT_ID` to the project ID printed by the script. No key is needed.
 The dedicated Workload Identity Federation pool trusts only pushes to
 `master` running this repository's server workflow. The deployer can submit
-source deployments, use project services and act as the server account.
-The server account itself has no roles. Keep the existing Cloud Build
-builder account and public invoker policy in place. CI preserves public
+source deployments, use project services and act as the server and builder
+accounts. The server account itself has no roles. Builds run as
+`tictactoe-builder`, which can only build: the default compute account could
+edit the whole project. Keep the public invoker policy in place. CI preserves public
 access without needing permission to change IAM policies.
 
 #### First deployment or manual recovery
