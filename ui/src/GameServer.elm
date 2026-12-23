@@ -9,6 +9,7 @@ import Player exposing (Player)
 import Random
 import Tuple3
 import UltimateTicTacToe
+import Url
 
 
 
@@ -144,7 +145,7 @@ joinGame serverUrl gameId player =
                     "o"
     in
     -- A bit hackish but we're replacing https with wss since it's a websocket connection
-    joinRemoteGame (String.replace "https" "wss" (serverUrl ++ "/games/" ++ gameId ++ "/ws/" ++ p))
+    joinRemoteGame (String.replace "https" "wss" (serverUrl ++ "/games/" ++ Url.percentEncode gameId ++ "/ws/" ++ p))
 
 
 leaveGame : Cmd msg

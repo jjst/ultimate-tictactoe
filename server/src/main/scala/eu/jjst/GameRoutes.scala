@@ -30,7 +30,7 @@ class GameRoutes[F[_]: Async](
       case GET -> Root / "health" =>
         Ok()
 
-      case PUT -> Root / "games" / gameId =>
+      case PUT -> Root / "games" / gameId if isValidGameId(gameId) =>
         gameServerState.modify { state =>
           state.createGame(gameId) match {
             case Right(g)            => (g, Created())
@@ -41,13 +41,13 @@ class GameRoutes[F[_]: Async](
       case GET -> Root / "games" / gameId / "ws" / p =>
         parsePlayer(p) match {
           case Some(player) =>
-            gameServerState.modify { state =>
+            gameServerState.get.flatMap { state =>
               state.joinGame(gameId, player) match {
-                case Right(g)               => (g, createGameWebsocket(gameId, player))
-                case Left(GameDoesNotExist) => (state, NotFound())
-                case Left(SlotTaken)        => (state, Conflict())
+                case Right(_)               => createGameWebsocket(gameId, player)
+                case Left(GameDoesNotExist) => NotFound()
+                case Left(SlotTaken)        => Conflict()
               }
-            }.flatten
+            }
           case None =>
             NotFound()
         }
@@ -60,8 +60,17 @@ class GameRoutes[F[_]: Async](
       case _   => None
     }
 
+  // Holds the slot only while the socket is open. A request that never becomes a
+  // WebSocket must not take it. False if another connection got there first.
+  private def holdSlot(gameId: GameId, player: Player): Stream[F, Boolean] =
+    Stream.bracket(
+      gameServerState.modify { state =>
+        state.joinGame(gameId, player).fold(_ => (state, false), g => (g, true))
+      }
+    )(joined => queue.offer(LeaveGame(gameId, player)).whenA(joined))
+
   private def createGameWebsocket(gameId: GameId, player: Player): F[Response[F]] = {
-    val exchange: Pipe[F, WebSocketFrame, WebSocketFrame] = incoming =>
+    def play(incoming: Stream[F, WebSocketFrame]): Stream[F, WebSocketFrame] =
       Stream.resource(topic.subscribeAwait(1000)).flatMap { events =>
         // Subscribe before joining so the initial history cannot be lost.
         val input = incoming
@@ -70,8 +79,8 @@ class GameRoutes[F[_]: Async](
             eu.jjst.Text.decode[Move](text.drop(1).trim)
           }
           .evalMap {
-            case Right(move) => queue.offer(PlayMove(gameId, move))
-            case Left(_)     => Async[F].delay(logger.warn("Invalid move"))
+            case Right(move) if move.player == player => queue.offer(PlayMove(gameId, move))
+            case _                                    => Async[F].delay(logger.warn("Invalid move"))
           }
           .drain
 
@@ -84,6 +93,13 @@ class GameRoutes[F[_]: Async](
           output.mergeHaltBoth(input)
       }
 
-    ws.withOnClose(queue.offer(LeaveGame(gameId, player))).build(exchange)
+    val exchange: Pipe[F, WebSocketFrame, WebSocketFrame] = incoming =>
+      holdSlot(gameId, player).flatMap {
+        case true  => play(incoming)
+        case false => Stream.empty
+      }
+
+    // Moves are about ten bytes long.
+    ws.withMaxMessageSize(1024).build(exchange)
   }
 }

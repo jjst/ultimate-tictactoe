@@ -19,7 +19,7 @@ object ChatServer extends IOApp {
       .getOrElse(Port.fromInt(8080).get)
 
     for {
-      queue <- Queue.unbounded[IO, InputMessage]
+      queue <- Queue.bounded[IO, InputMessage](1000)
       topic <- Topic[IO, Delivery]
       games <- Ref.of[IO, GameServerState](GameServerState(Map.empty))
       server = EmberServerBuilder
@@ -33,17 +33,23 @@ object ChatServer extends IOApp {
       heartbeat = Stream
         .awakeEvery[IO](30.seconds)
         .evalMap(_ => topic.publish1(Delivery.Heartbeat))
-      // Process inputs sequentially so players observe moves in order.
-      events = Stream
-        .fromQueueUnterminated(queue)
-        .evalMap { input =>
-          games
-            .modify(_.update(input))
-            .flatMap(_.toList.traverse_ { message =>
-              topic.publish1(Delivery.GameEvent(input.gameId, message))
-            })
-        }
-      _ <- server.use(_ => events.concurrently(heartbeat).compile.drain)
+      _ <- server.use(_ => process(queue, topic, games).concurrently(heartbeat).compile.drain)
     } yield ExitCode.Success
   }
+
+  // Process inputs sequentially so players observe moves in order.
+  private[jjst] def process(
+      queue: Queue[IO, InputMessage],
+      topic: Topic[IO, Delivery],
+      games: Ref[IO, GameServerState]
+  ): Stream[IO, Unit] =
+    Stream
+      .fromQueueUnterminated(queue)
+      .evalMap { input =>
+        games
+          .modify(_.update(input))
+          .flatMap(_.toList.traverse_ { message =>
+            topic.publish1(Delivery.GameEvent(input.gameId, message)).void
+          })
+      }
 }
