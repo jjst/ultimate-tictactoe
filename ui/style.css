@@ -11,6 +11,12 @@ body {
     sans-serif;
 }
 
+#window,
+button.menu-item,
+.turn {
+  text-transform: uppercase;
+}
+
 .game {
   --gutter: clamp(6px, 1.8vmin, 24px);
 
@@ -83,6 +89,7 @@ button.menu-item {
 }
 
 input.menu-item {
+  text-transform: none;
   border: 1px solid #8591aa;
 }
 
