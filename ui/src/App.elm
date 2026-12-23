@@ -1,4 +1,4 @@
-module App exposing (Config, Model, Msg(..), init, onServerMessage, subscriptions, update, view)
+module App exposing (Config, Model, Msg(..), init, onLinkCopied, onServerMessage, subscriptions, update, view)
 
 {-| The whole application, apart from the parts that need a browser.
 
@@ -13,9 +13,10 @@ import Effect exposing (Effect)
 import GameId
 import GameMode
 import GameServer
-import Html exposing (Html, button, div, input, p, text)
+import Html exposing (Html, button, div, p, text)
 import Html.Attributes as HA
 import Html.Events exposing (onClick)
+import Invitation
 import Player exposing (..)
 import Sizes
 import Svg exposing (svg)
@@ -42,6 +43,7 @@ type GameSettings
 type alias Config =
     { basePath : String
     , remotePlayServerUrl : Maybe String -- Nothing turns remote play off
+    , canShare : Bool -- Whether the browser can open a share menu
     }
 
 
@@ -51,6 +53,7 @@ type alias Model =
     , gameState : UltimateTicTacToe.GameState
     , gameSettings : GameSettings
     , serverCheck : ServerCheck
+    , invitation : Invitation.Status
     }
 
 
@@ -101,6 +104,7 @@ init conf url =
             , gameState = UltimateTicTacToe.init
             , gameSettings = NotYetSelected
             , serverCheck = { number = 0, isUp = False }
+            , invitation = Invitation.NotCopied
             }
     in
     case UrlUtils.gameId conf.basePath url of
@@ -131,6 +135,10 @@ type Msg
     | RequestedMainMenu
     | CheckedServer { number : Int, retries : Int } Bool
     | RetriedServerCheck { number : Int, retries : Int }
+    | RequestedShare String
+    | RequestedCopy String
+    | CopiedLink Bool
+    | ForgotCopiedLink
     | Ignored
 
 
@@ -243,7 +251,7 @@ handle msg ({ gameState, gameSettings } as model) =
                     )
 
         RequestedMainMenu ->
-            ( { model | gameSettings = NotYetSelected }
+            ( { model | gameSettings = NotYetSelected, invitation = Invitation.NotCopied }
             , Effect.ReplaceUrl model.baseUrl.path
             )
 
@@ -295,6 +303,31 @@ handle msg ({ gameState, gameSettings } as model) =
 
               else
                 Effect.None
+            )
+
+        RequestedShare link ->
+            ( model
+            , Effect.ShareLink link
+            )
+
+        RequestedCopy link ->
+            ( model
+            , Effect.CopyLink link
+            )
+
+        CopiedLink True ->
+            ( { model | invitation = Invitation.Copied }
+            , Effect.Sleep 2000 ForgotCopiedLink
+            )
+
+        CopiedLink False ->
+            ( { model | invitation = Invitation.CopyFailed }
+            , Effect.None
+            )
+
+        ForgotCopiedLink ->
+            ( { model | invitation = Invitation.NotCopied }
+            , Effect.None
             )
 
         _ ->
@@ -548,12 +581,20 @@ moveOrIgnore maybeMove =
 
 subscriptions : Model -> Sub Msg
 subscriptions model =
-    case onServerMessage model of
-        Just toMsg ->
-            GameServer.gameMessageReceiver toMsg
+    Sub.batch
+        [ Invitation.linkCopied onLinkCopied
+        , case onServerMessage model of
+            Just toMsg ->
+                GameServer.gameMessageReceiver toMsg
 
-        Nothing ->
-            Sub.none
+            Nothing ->
+                Sub.none
+        ]
+
+
+onLinkCopied : Bool -> Msg
+onLinkCopied =
+    CopiedLink
 
 
 {-| How to handle messages from the game server, if a remote game is under way.
@@ -584,7 +625,7 @@ view model =
 
 
 viewMainElements : Model -> List (Html Msg)
-viewMainElements ({ baseUrl, gameState, gameSettings } as model) =
+viewMainElements ({ gameState, gameSettings } as model) =
     let
         gameBoardView =
             viewGameState gameSettings gameState
@@ -601,27 +642,19 @@ viewMainElements ({ baseUrl, gameState, gameSettings } as model) =
                     Just (viewError error)
 
                 Remote2Players _ _ Creating ->
-                    Just viewCreatingGameMenu
+                    Just (viewConnectingMenu "Creating game...")
 
                 Remote2Players _ _ (Joining _) ->
-                    Just viewCreatingGameMenu
+                    Just (viewConnectingMenu "Joining game...")
 
                 Remote2Players _ _ (Reconnecting _) ->
                     Just viewReconnectingMenu
 
                 Remote2Players gameId player WaitingForPlayers ->
-                    let
-                        gameUrl =
-                            UrlUtils.gameUrl baseUrl gameId
-                    in
-                    Just (viewWaitingForPlayerMenu gameUrl player)
+                    Just (viewWaitingForPlayerMenu model gameId player)
 
-                Remote2Players gameId player PlayerDisconnected ->
-                    let
-                        gameUrl =
-                            UrlUtils.gameUrl baseUrl gameId
-                    in
-                    Just (viewPlayerDisconnectedMenu gameUrl player)
+                Remote2Players gameId _ PlayerDisconnected ->
+                    Just (viewPlayerDisconnectedMenu model gameId)
 
                 _ ->
                     if showsMainMenu model then
@@ -669,9 +702,14 @@ showsMainMenu { gameState, gameSettings } =
 viewTurn : Player -> Html Msg
 viewTurn player =
     div [ HA.class "turn", HA.attribute "role" "status" ]
-        [ Html.span [ HA.classList [ ( "turn-mark", True ), ( "circle", player == O ) ] ] [ text (Player.toString player) ]
+        [ viewMark player
         , text "to play"
         ]
+
+
+viewMark : Player -> Html Msg
+viewMark player =
+    Html.span [ HA.classList [ ( "turn-mark", True ), ( "circle", player == O ) ] ] [ text (Player.toString player) ]
 
 
 viewError : RemoteProblem -> Html Msg
@@ -698,67 +736,67 @@ viewError error =
     Window.show title [] contents
 
 
-viewCreatingGameMenu : Html Msg
-viewCreatingGameMenu =
-    let
-        title =
-            "Waiting for players..."
-
-        contents =
-            [ div [ HA.class "menu-item" ]
-                [ p [] [ text "Creating game..." ]
-                ]
-            , button [ HA.class "menu-item", onClick RequestedMainMenu ] [ text "Cancel" ]
-            ]
-    in
-    Window.show title [] contents
+viewConnectingMenu : String -> Html Msg
+viewConnectingMenu title =
+    Window.show title
+        []
+        [ viewWaiting "This may take a few seconds"
+        , viewCancel
+        ]
 
 
 viewReconnectingMenu : Html Msg
 viewReconnectingMenu =
     Window.show "Connection lost"
         []
-        [ div [ HA.class "menu-item" ]
-            [ p [] [ text "Reconnecting..." ]
-            ]
-        , button [ HA.class "menu-item", onClick RequestedMainMenu ] [ text "Cancel" ]
+        [ viewWaiting "Reconnecting..."
+        , viewCancel
         ]
 
 
-viewWaitingForPlayerMenu : Url.Url -> Player.Player -> Html Msg
-viewWaitingForPlayerMenu gameUrl player =
-    let
-        title =
-            "Waiting for players..."
-
-        contents =
-            [ div [ HA.class "menu-item" ]
-                [ p [] [ text ("Waiting for another player. You'll be playing as '" ++ Player.toString player ++ "'") ]
-                , p [] [ text "They can join using the following link:" ]
-                ]
-            , input [ HA.class "menu-item", HA.readonly True, HA.value (Url.toString gameUrl) ] []
-            , button [ HA.class "menu-item", onClick RequestedMainMenu ] [ text "Cancel" ]
+viewWaitingForPlayerMenu : Model -> GameId.GameId -> Player.Player -> Html Msg
+viewWaitingForPlayerMenu model gameId player =
+    Window.show "Invite a friend"
+        []
+        [ div [ HA.class "menu-item message" ]
+            [ p [] [ text "Send them this link. The game starts as soon as they open it." ]
+            , p [] [ text "You play as ", viewMark player ]
             ]
-    in
-    Window.show title [] contents
+        , viewInvitation model gameId
+        , viewWaiting "Waiting for the other player"
+        , viewCancel
+        ]
 
 
-viewPlayerDisconnectedMenu : Url.Url -> Player.Player -> Html Msg
-viewPlayerDisconnectedMenu gameUrl player =
-    let
-        title =
-            "Oh no!"
-
-        contents =
-            [ div [ HA.class "menu-item" ]
-                [ p [] [ text "The other player disconnected." ]
-                , p [] [ text "They can re-join using the following link:" ]
-                ]
-            , input [ HA.class "menu-item", HA.readonly True, HA.value (Url.toString gameUrl) ] []
-            , button [ HA.class "menu-item", onClick RequestedMainMenu ] [ text "Cancel" ]
+viewPlayerDisconnectedMenu : Model -> GameId.GameId -> Html Msg
+viewPlayerDisconnectedMenu model gameId =
+    Window.show "Oh no!"
+        []
+        [ div [ HA.class "menu-item message" ]
+            [ p [] [ text "The other player disconnected. They can use this link to join again." ]
             ]
-    in
-    Window.show title [] contents
+        , viewInvitation model gameId
+        , viewWaiting "Waiting for them to come back"
+        , viewCancel
+        ]
+
+
+viewInvitation : Model -> GameId.GameId -> Html Msg
+viewInvitation { baseUrl, config, invitation } gameId =
+    Invitation.view
+        { canShare = config.canShare, onShare = RequestedShare, onCopy = RequestedCopy }
+        invitation
+        (Url.toString (UrlUtils.gameUrl baseUrl gameId))
+
+
+viewWaiting : String -> Html Msg
+viewWaiting message =
+    div [ HA.class "waiting", HA.attribute "role" "status" ] [ text message ]
+
+
+viewCancel : Html Msg
+viewCancel =
+    button [ HA.class "menu-item secondary", onClick RequestedMainMenu ] [ text "Cancel" ]
 
 
 viewChooseDifficultyMenu : Html Msg

@@ -5,11 +5,13 @@ import { runInNewContext } from "node:vm";
 
 const source = readFileSync(new URL("../bootstrap.js", import.meta.url));
 
-// Runs bootstrap.js with a fake Elm app and fake sockets.
-function start() {
+// Runs bootstrap.js with a fake Elm app, fake sockets and the given navigator.
+function start(navigator = {}) {
   const listeners = {};
   const sockets = [];
   const received = [];
+  const copied = [];
+  let flags;
   const outgoing = (name) => ({
     subscribe: (listener) => (listeners[name] ??= []).push(listener),
   });
@@ -40,18 +42,29 @@ function start() {
     leaveRemoteGame: outgoing("leave"),
     sendGameMessage: outgoing("send"),
     gameMessageReceiver: { send: (message) => received.push(message) },
+    copyLink: outgoing("copy"),
+    shareLink: outgoing("share"),
+    linkCopied: { send: (success) => copied.push(success) },
   };
   runInNewContext(source, {
     console: { log() {}, error() {} },
     document: { currentScript: { src: "https://game.example/bootstrap.js" } },
-    Elm: { Main: { init: () => ({ ports }) } },
+    Elm: {
+      Main: {
+        init: (options) => {
+          flags = options.flags;
+          return { ports };
+        },
+      },
+    },
+    navigator,
     URL,
     WebSocket: FakeWebSocket,
   });
 
   const emit = (name, value) =>
-    (listeners[name] ?? []).forEach((listener) => listener(value));
-  return { emit, sockets, received };
+    Promise.all((listeners[name] ?? []).map((listener) => listener(value)));
+  return { emit, sockets, received, copied, flags };
 }
 
 test("sends each move once after joining again", () => {
@@ -107,4 +120,53 @@ test("ignores messages and errors from a previous connection", () => {
   sockets[0].handlers.close();
   sockets[1].handlers.message({ data: "J X" });
   assert.deepEqual(received, ["J X"]);
+});
+
+// A clipboard that keeps what is written to it.
+function fakeClipboard() {
+  const texts = [];
+  return { texts, writeText: async (text) => void texts.push(text) };
+}
+
+function failingShare(name) {
+  return async () => {
+    throw Object.assign(new Error(name), { name });
+  };
+}
+
+test("tells whether the browser can share", () => {
+  assert.equal(start().flags.canShare, false);
+  assert.equal(start({ share() {} }).flags.canShare, true);
+});
+
+test("copies the link", async () => {
+  const clipboard = fakeClipboard();
+  const { emit, copied } = start({ clipboard });
+  await emit("copy", "https://game.example/?game=ABCD");
+  assert.deepEqual(clipboard.texts, ["https://game.example/?game=ABCD"]);
+  assert.deepEqual(copied, [true]);
+});
+
+test("reports when the link cannot be copied", async () => {
+  // There is no clipboard on pages served without HTTPS.
+  const { emit, copied } = start();
+  await emit("copy", "https://game.example/?game=ABCD");
+  assert.deepEqual(copied, [false]);
+});
+
+test("does nothing when the share menu is closed", async () => {
+  const clipboard = fakeClipboard();
+  const share = failingShare("AbortError");
+  const { emit, copied } = start({ clipboard, share });
+  await emit("share", "https://game.example/?game=ABCD");
+  assert.deepEqual(copied, []);
+});
+
+test("copies the link when sharing fails", async () => {
+  const clipboard = fakeClipboard();
+  const share = failingShare("NotAllowedError");
+  const { emit, copied } = start({ clipboard, share });
+  await emit("share", "https://game.example/?game=ABCD");
+  assert.deepEqual(clipboard.texts, ["https://game.example/?game=ABCD"]);
+  assert.deepEqual(copied, [true]);
 });
