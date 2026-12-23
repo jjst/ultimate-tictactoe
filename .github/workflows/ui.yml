@@ -25,13 +25,32 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - run: npm ci
-      - run: shellcheck deploy.sh
       - run: npm run check
-      - name: Publish to GitHub Pages
-        if: github.event_name == 'push'
+      - name: Assemble Pages site
         env:
-          GH_TOKEN: ${{ secrets.GH_TOKEN }}
           CSS_HASH: ${{ hashFiles('ui/style.css') }}
         run: |
-          gh auth setup-git
-          bash deploy.sh
+          mkdir -p "$RUNNER_TEMP/site"
+          sed "s|\$CSS_HASH|${CSS_HASH:?}|g" index.html > "$RUNNER_TEMP/site/index.html"
+          cp "$RUNNER_TEMP/site/index.html" "$RUNNER_TEMP/site/404.html"
+          cp main.js bootstrap.js style.css "$RUNNER_TEMP/site/"
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'push'
+        with:
+          path: ${{ runner.temp }}/site
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - uses: actions/deploy-pages@v5
+        id: deployment
