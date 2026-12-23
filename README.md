@@ -43,8 +43,8 @@ Scalingo endpoint is offline. Server hosting is tracked in
 
 Pull requests and pushes to `master` run the checks for each changed
 directory. After a successful UI build on `master`, the UI workflow uses
-the `GH_TOKEN` repository secret to publish the built files at the root of
-`gh-pages`. The server workflow runs the Scala tests.
+a short-lived GitHub Actions token to publish the built files at the root of
+`gh-pages` and explicitly request a Pages build. The server workflow runs the Scala tests.
 
 ## Local quality checks
 

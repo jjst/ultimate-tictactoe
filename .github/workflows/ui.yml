@@ -27,11 +27,35 @@ jobs:
       - run: npm ci
       - run: shellcheck deploy.sh
       - run: npm run check
-      - name: Publish to GitHub Pages
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
+        with:
+          name: compiled-ui
+          path: ui/main.js
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency: github-pages
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: compiled-ui
+          path: ui
+      - name: Publish to GitHub Pages
         env:
-          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           CSS_HASH: ${{ hashFiles('ui/style.css') }}
         run: |
           gh auth setup-git
-          bash deploy.sh
+          bash ui/deploy.sh
+          # Pushes made with GITHUB_TOKEN do not trigger branch-based Pages builds.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

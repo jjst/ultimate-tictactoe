@@ -1,40 +1,46 @@
-# Working on this repo
+# Working on this repository
 
-Ultimate Tic-Tac-Toe, a browser game written in Elm 0.19.1. The app's entry point is `src/Main.elm`; tests are in `tests/`.
+The Elm 0.19.1 browser game lives in `ui/`. The Scala multiplayer server
+lives in `server/`. Run commands from the indicated directory.
 
-## Set up
+## UI
 
-With Node.js installed:
+Use Node.js 24 and the tools pinned in `ui/package-lock.json`.
 
-```bash
-npm install -g elm@0.19.1-6 elm-test@0.19.1
+```sh
+cd ui
+npm ci
+npm run check
+npx serve@14.2.4 -s . -l tcp://127.0.0.1:8000
 ```
 
-Elm downloads the project's packages on the first build.
+Open http://127.0.0.1:8000. Serve the UI at the domain root so absolute
+asset URLs and game links work. The entry point is `ui/src/Main.elm`.
+Tests live in `ui/tests/`. The check runs format validation, lint, tests
+and an optimized build. Use `npm run format` to apply formatting.
+Keep generated `ui/main.js` out of Git.
 
-In Claude Code cloud sessions, that download can fail with `400 Bad Request`, because the session's GitHub proxy rejects the trailing `/` in Elm's package URLs (seen in December 2026). It is not a problem with this project. Use a cloud environment that downloads the packages in its setup script.
+Elm fetches packages on first use. Some Claude Code cloud proxies reject
+GitHub package URLs ending in a slash with HTTP 400. In that environment,
+populate the Elm cache during environment setup.
 
-## Build and test
+## Server
 
-```bash
-elm make src/Main.elm --output=main.js
-elm-test
+Use JDK 21 and sbt.
+
+```sh
+cd server
+sbt check
+sbt run
 ```
 
-`main.js` is a build output: don't commit it.
-
-## Run
-
-After building, serve the repo root and open http://localhost:8000:
-
-```bash
-python3 -m http.server 8000
-```
-
-Serve it from the root of the domain: `index.html` loads `/main.js` and `/style.css` with absolute paths.
-
-"2 Players (remote)" needs the [game server](https://github.com/jjst/ultimate-tictactoe-server), which is not currently deployed (#26).
+Use `sbt fmt` to format Scala and sbt files. The server defaults to port
+8080. For local remote play, temporarily set `remotePlayServerUrl` in
+`ui/bootstrap.js` to `http://127.0.0.1:8080`. Keep that override local.
+Check both projects when changing the shared WebSocket text protocol.
 
 ## Deployment
 
-Pushing to `master` runs `.github/workflows/build.yml`, which tests, builds and publishes to the `gh-pages` branch with `deploy.sh`. Don't run `deploy.sh` locally: it resets the checkout's branch and pushes to `gh-pages`.
+The UI and server workflows in `.github/workflows/` run independently.
+Only the UI publishes on pushes to `master`. Leave `ui/deploy.sh` to CI
+because it pushes to `gh-pages`. Server hosting is tracked in #26.
