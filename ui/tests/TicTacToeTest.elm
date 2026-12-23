@@ -1,10 +1,9 @@
 module TicTacToeTest exposing (tests)
 
 import Board
-import ElmTestBDDStyle exposing (..)
-import Expect exposing (..)
+import Expect
 import Player
-import Test exposing (..)
+import Test exposing (Test, describe, test)
 import TicTacToe exposing (..)
 import Tuple3 exposing (..)
 
@@ -24,12 +23,11 @@ tests =
             _ _ _
             """
           in
-          it "builds the default board from a string full of _'s" <|
-            expect
-                (fromString str)
-                to
-                equal
-                (Ok initialBoard)
+          test "builds the default board from a string full of _'s" <|
+            \_ ->
+                fromString str
+                    |> Expect.equal
+                        (Ok initialBoard)
         , let
             str =
                 """
@@ -53,12 +51,11 @@ tests =
                     )
                     initialBoard
           in
-          it "fills each cell according to their string symbol" <|
-            expect
-                (fromString str)
-                to
-                equal
-                (Ok expectedBoard)
+          test "fills each cell according to their string symbol" <|
+            \_ ->
+                fromString str
+                    |> Expect.equal
+                        (Ok expectedBoard)
         , let
             str =
                 """
@@ -68,13 +65,11 @@ tests =
             _ _ _
             """
           in
-          it "fails to parse if there are to many rows" <|
-            expect
-                (fromString str)
-                to
-                equal
-            <|
-                Err "Wrong number of rows"
+          test "fails to parse if there are to many rows" <|
+            \_ ->
+                fromString str
+                    |> Expect.equal
+                        (Err "Wrong number of rows")
         , let
             str =
                 """
@@ -83,13 +78,11 @@ tests =
             x x x
             """
           in
-          it "fails to parse if there are to many cols" <|
-            expect
-                (fromString str)
-                to
-                equal
-            <|
-                Err "Wrong number of items in row"
+          test "fails to parse if there are to many cols" <|
+            \_ ->
+                fromString str
+                    |> Expect.equal
+                        (Err "Wrong number of items in row")
         , let
             str =
                 """
@@ -98,11 +91,9 @@ tests =
             x x x
             """
           in
-          it "fails to parse invalid chars" <|
-            expect
-                (fromString str)
-                to
-                equal
-            <|
-                Err "Invalid character: j"
+          test "fails to parse invalid chars" <|
+            \_ ->
+                fromString str
+                    |> Expect.equal
+                        (Err "Invalid character: j")
         ]

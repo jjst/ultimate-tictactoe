@@ -1,8 +1,7 @@
 module Tuple3Test exposing (tests)
 
-import ElmTestBDDStyle exposing (..)
-import Expect exposing (..)
-import Test exposing (..)
+import Expect
+import Test exposing (Test, describe, test)
 import Tuple3 exposing (..)
 
 
@@ -13,38 +12,89 @@ fruits =
 tests : Test
 tests =
     describe "A Tuple3"
-        [ it "enumerates indices with range" <|
-            expect range to equal ( I1, I2, I3 )
-        , it "returns the first item when calling get with I1" <|
-            expect (get I1 fruits) to equal "apple"
-        , it "returns the second item when calling get with I2" <|
-            expect (get I2 fruits) to equal "banana"
-        , it "returns the third item when calling get with I3" <|
-            expect (get I3 fruits) to equal "strawberry"
-        , it "converts indices to integers" <|
-            expect (map toInt range) to equal ( 0, 1, 2 )
-        , it "converts indices to floats" <|
-            expect (map Tuple3.toFloat range) to equal ( 0.0, 1.0, 2.0 )
-        , it "returns the first item" <|
-            expect (first fruits) to equal "apple"
-        , it "returns the second item" <|
-            expect (second fruits) to equal "banana"
-        , it "returns the third item" <|
-            expect (third fruits) to equal "strawberry"
-        , it "returns the last item" <|
-            expect (last fruits) to equal "strawberry"
-        , it "maps a function over each element of the tuple" <|
-            expect (map (\x -> x * 2) ( 1, 2, 3 )) to equal ( 2, 4, 6 )
-        , it "maps a function taking an index  over each element of the tuple" <|
-            expect (indexedMap (\i x -> ( i, x * 2 )) ( 1, 2, 3 )) to equal ( ( I1, 2 ), ( I2, 4 ), ( I3, 6 ) )
-        , it "fills a tuple with the given value" <|
-            expect (fill 0) to equal ( 0, 0, 0 )
-        , it "converts tuples to lists" <|
-            expect (toList ( 1, 2, 3 )) to equal [ 1, 2, 3 ]
-        , it "converts lists of the right size to tuples" <|
-            expect (fromList [ 1, 2, 3 ]) to equal (Just ( 1, 2, 3 ))
-        , it "fails to convert lists too short" <|
-            expect (fromList [ 1, 2 ]) to equal Nothing
-        , it "fails to convert lists too long" <|
-            expect (fromList [ 1, 2, 3, 4 ]) to equal Nothing
+        [ test "enumerates indices with range" <|
+            \_ ->
+                range
+                    |> Expect.equal
+                        ( I1, I2, I3 )
+        , test "returns the first item when calling get with I1" <|
+            \_ ->
+                get I1 fruits
+                    |> Expect.equal
+                        "apple"
+        , test "returns the second item when calling get with I2" <|
+            \_ ->
+                get I2 fruits
+                    |> Expect.equal
+                        "banana"
+        , test "returns the third item when calling get with I3" <|
+            \_ ->
+                get I3 fruits
+                    |> Expect.equal
+                        "strawberry"
+        , test "converts indices to integers" <|
+            \_ ->
+                map toInt range
+                    |> Expect.equal
+                        ( 0, 1, 2 )
+        , test "converts indices to floats" <|
+            \_ ->
+                map Tuple3.toFloat range
+                    |> Expect.equal
+                        ( 0.0, 1.0, 2.0 )
+        , test "returns the first item" <|
+            \_ ->
+                first fruits
+                    |> Expect.equal
+                        "apple"
+        , test "returns the second item" <|
+            \_ ->
+                second fruits
+                    |> Expect.equal
+                        "banana"
+        , test "returns the third item" <|
+            \_ ->
+                third fruits
+                    |> Expect.equal
+                        "strawberry"
+        , test "returns the last item" <|
+            \_ ->
+                last fruits
+                    |> Expect.equal
+                        "strawberry"
+        , test "maps a function over each element of the tuple" <|
+            \_ ->
+                map (\x -> x * 2) ( 1, 2, 3 )
+                    |> Expect.equal
+                        ( 2, 4, 6 )
+        , test "maps a function taking an index  over each element of the tuple" <|
+            \_ ->
+                indexedMap (\i x -> ( i, x * 2 )) ( 1, 2, 3 )
+                    |> Expect.equal
+                        ( ( I1, 2 ), ( I2, 4 ), ( I3, 6 ) )
+        , test "fills a tuple with the given value" <|
+            \_ ->
+                fill 0
+                    |> Expect.equal
+                        ( 0, 0, 0 )
+        , test "converts tuples to lists" <|
+            \_ ->
+                toList ( 1, 2, 3 )
+                    |> Expect.equal
+                        [ 1, 2, 3 ]
+        , test "converts lists of the right size to tuples" <|
+            \_ ->
+                fromList [ 1, 2, 3 ]
+                    |> Expect.equal
+                        (Just ( 1, 2, 3 ))
+        , test "fails to convert lists too short" <|
+            \_ ->
+                fromList [ 1, 2 ]
+                    |> Expect.equal
+                        Nothing
+        , test "fails to convert lists too long" <|
+            \_ ->
+                fromList [ 1, 2, 3, 4 ]
+                    |> Expect.equal
+                        Nothing
         ]
