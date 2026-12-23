@@ -141,16 +141,25 @@ type RemoteMsg
 update : Msg -> Model -> ( Model, Effect Msg )
 update msg model =
     let
-        ( newModel, effect ) =
+        ( handledModel, effect ) =
             handle msg model
-    in
-    if showsMainMenu newModel && not (showsMainMenu model) then
-        -- The server may have gone up or down since the last check.
-        startServerCheck newModel
-            |> Tuple.mapSecond (\check -> Effect.Batch [ effect, check ])
 
-    else
-        ( newModel, effect )
+        ( newModel, check ) =
+            if showsMainMenu handledModel && not (showsMainMenu model) then
+                -- The server may have gone up or down since the last check.
+                startServerCheck handledModel
+
+            else
+                ( handledModel, Effect.None )
+
+        leave =
+            if remoteGameId model /= Nothing && remoteGameId model /= remoteGameId newModel then
+                Effect.LeaveGame
+
+            else
+                Effect.None
+    in
+    ( newModel, Effect.Batch [ leave, effect, check ] )
 
 
 handle : Msg -> Model -> ( Model, Effect Msg )
@@ -241,7 +250,14 @@ handle msg ({ gameState, gameSettings } as model) =
             chooseDifficulty difficulty model
 
         RemoteGameMsg gameId player message ->
-            handleRemoteMessage gameId player message model
+            if message == RemoteGameIdCreated || remoteGameId model == Just gameId then
+                handleRemoteMessage gameId player message model
+
+            else
+                -- The player has left that game since
+                ( model
+                , Effect.None
+                )
 
         CheckedServer check isUp ->
             if check.number /= model.serverCheck.number then
@@ -273,6 +289,16 @@ handle msg ({ gameState, gameSettings } as model) =
             )
 
 
+remoteGameId : Model -> Maybe GameId.GameId
+remoteGameId model =
+    case model.gameSettings of
+        Remote2Players gameId _ _ ->
+            Just gameId
+
+        _ ->
+            Nothing
+
+
 startServerCheck : Model -> ( Model, Effect Msg )
 startServerCheck ({ serverCheck } as model) =
     let
@@ -294,7 +320,7 @@ handleRemoteMessage : GameId.GameId -> Player -> RemoteMsg -> Model -> ( Model, 
 handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
     case message of
         RemoteGameIdCreated ->
-            ( { model | gameSettings = Remote2Players gameId player Creating }
+            ( { model | gameSettings = Remote2Players gameId player Creating, gameState = UltimateTicTacToe.init }
             , Effect.CreateGame config.remotePlayServerUrl gameId (RemoteGameMsg gameId player << RemoteGameCreated)
             )
 
@@ -355,8 +381,8 @@ handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
 
         RemoteGameReceivedEvent (GameServer.PlayerJoined p) ->
             if p == player then
-                -- We successfully joined the game!
-                ( { model | gameSettings = Remote2Players gameId player WaitingForPlayers }
+                -- We successfully joined the game! The server now sends all its moves.
+                ( { model | gameSettings = Remote2Players gameId player WaitingForPlayers, gameState = UltimateTicTacToe.init }
                 , Effect.ReplaceUrl (Url.toString (UrlUtils.gameUrl model.baseUrl gameId))
                 )
 
@@ -367,10 +393,17 @@ handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
                 )
 
         RemoteGameReceivedEvent (GameServer.PlayerLeft _) ->
-            -- Oh no, a player disconnected
-            ( { model | gameSettings = Remote2Players gameId player PlayerDisconnected }
-            , Effect.None
-            )
+            if showsMainMenu model then
+                -- The game is over, keep showing the result
+                ( model
+                , Effect.None
+                )
+
+            else
+                -- Oh no, a player disconnected
+                ( { model | gameSettings = Remote2Players gameId player PlayerDisconnected }
+                , Effect.None
+                )
 
         RemoteGameReceivedEvent GameServer.GameStarted ->
             ( { model | gameSettings = Remote2Players gameId player InProgress }

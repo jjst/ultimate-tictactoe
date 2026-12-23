@@ -3,10 +3,10 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "format": "elm-format src tests review/src --yes && prettier --write index.html bootstrap.js eslint.config.mjs style.css .stylelintrc.json package.json",
-    "format:check": "elm-format src tests review/src --validate && prettier --check index.html bootstrap.js eslint.config.mjs style.css .stylelintrc.json package.json",
-    "lint": "eslint bootstrap.js eslint.config.mjs --max-warnings 0 && stylelint style.css --max-warnings 0 && elm-review",
-    "test": "elm-test",
+    "format": "elm-format src tests review/src --yes && prettier --write index.html bootstrap.js tests/bootstrap.test.mjs eslint.config.mjs style.css .stylelintrc.json package.json",
+    "format:check": "elm-format src tests review/src --validate && prettier --check index.html bootstrap.js tests/bootstrap.test.mjs eslint.config.mjs style.css .stylelintrc.json package.json",
+    "lint": "eslint bootstrap.js tests/bootstrap.test.mjs eslint.config.mjs --max-warnings 0 && stylelint style.css --max-warnings 0 && elm-review",
+    "test": "elm-test && node --test tests/bootstrap.test.mjs",
     "build": "elm make src/Main.elm --optimize --output=main.js",
     "check": "npm run format:check && npm run lint && npm test && npm run build"
   },

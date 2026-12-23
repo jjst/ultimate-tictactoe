@@ -26,6 +26,7 @@ type Effect msg
     | CheckServer GameServer.ServerUrl (Bool -> msg)
     | CreateGame GameServer.ServerUrl GameId (GameServer.CreateGameResult -> msg)
     | JoinGame GameServer.ServerUrl GameId Player
+    | LeaveGame
     | PlayMove Player UltimateTicTacToe.Move
 
 
@@ -58,6 +59,9 @@ perform key effect =
 
         JoinGame serverUrl gameId player ->
             GameServer.joinGame serverUrl gameId player
+
+        LeaveGame ->
+            GameServer.leaveGame
 
         PlayMove player move ->
             GameServer.playMove player move

@@ -3,6 +3,7 @@ port module GameServer exposing (..)
 import Board
 import GameId
 import Http
+import Json.Encode as Encode
 import Parser exposing ((|.), (|=))
 import Player exposing (Player)
 import Random
@@ -15,6 +16,9 @@ import UltimateTicTacToe
 
 
 port joinRemoteGame : String -> Cmd msg
+
+
+port leaveRemoteGame : Encode.Value -> Cmd msg
 
 
 port sendGameMessage : String -> Cmd msg
@@ -141,6 +145,11 @@ joinGame serverUrl gameId player =
     in
     -- A bit hackish but we're replacing https with wss since it's a websocket connection
     joinRemoteGame (String.replace "https" "wss" (serverUrl ++ "/games/" ++ gameId ++ "/ws/" ++ p))
+
+
+leaveGame : Cmd msg
+leaveGame =
+    leaveRemoteGame Encode.null
 
 
 playMove : Player -> UltimateTicTacToe.Move -> Cmd msg
