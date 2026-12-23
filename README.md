@@ -40,6 +40,33 @@ Set it to `null` to turn remote play off.
 
 ### Deploy to Cloud Run
 
+The [Server workflow](.github/workflows/server.yml) deploys automatically
+after Scala checks pass on a push to `master` that changes `server/` or
+the workflow itself. Each rollout ends active games. Deployments run one
+at a time and fail if the service does not return HTTP 200 from `/health`.
+A failed health check does not roll back the revision.
+
+#### Enable CI for the existing service
+
+Before merging the workflow, select the production project (number
+`444118021172`) in gcloud. As a project administrator, run once from the
+repository root
+
+```sh
+bash server/setup-deploy.sh
+```
+
+In GitHub Settings → Secrets and variables → Actions → Variables, set
+`GCP_PROJECT_ID` to the project ID printed by the script. No key is needed.
+The dedicated Workload Identity Federation pool trusts only pushes to
+`master` running this repository's server workflow. The deployer can submit
+source deployments, use project services and act as the server account.
+The server account itself has no roles. Keep the existing Cloud Build
+builder account and public invoker policy in place. CI preserves public
+access without needing permission to change IAM policies.
+
+#### First deployment or manual recovery
+
 `server/Dockerfile` builds the server image. With a Google Cloud project
 that has billing enabled, run from the repository root
 
@@ -126,7 +153,8 @@ directory. The UI workflow assembles the static site after testing. On pushes
 to `master`, it uploads the Pages artifact and deploys it through the
 `github-pages` environment. In Settings → Pages, select GitHub Actions as
 the source and manage the custom domain there. No personal token is needed.
-The server workflow runs the Scala checks.
+The server workflow runs the Scala checks and [deploys to Cloud Run](#deploy-to-cloud-run)
+on qualifying pushes to `master`.
 
 ## Local quality checks
 
