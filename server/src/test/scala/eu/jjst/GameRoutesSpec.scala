@@ -49,6 +49,16 @@ class GameRoutesSpec extends AnyWordSpec with Matchers {
       response.status shouldBe Ok
     }
 
+    "not reveal games to strangers" in
+      List(uri"/metrics", uri"/games/valid-existing-game-id/debug").foreach { uri =>
+        val response = gameRoutes
+          .flatMap { gr =>
+            gr.routes.orNotFound.run(Request[IO](method = Method.GET, uri = uri))
+          }
+          .unsafeRunSync()
+        response.status shouldBe NotFound
+      }
+
     "return 201 on successful game creation (PUT /games/:game-id)" in {
       val request = Request[IO](method = Method.PUT, uri = uri"/games/new-game-id")
       val response = gameRoutes

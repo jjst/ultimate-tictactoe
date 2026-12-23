@@ -11,11 +11,10 @@ import eu.jjst.TextCodecs._
 import fs2.concurrent.Topic
 import fs2.{Pipe, Stream}
 import org.http4s.dsl.Http4sDsl
-import org.http4s.headers.`Content-Type`
 import org.http4s.server.websocket.WebSocketBuilder2
 import org.http4s.websocket.WebSocketFrame
 import org.http4s.websocket.WebSocketFrame.{Close, Text}
-import org.http4s.{HttpRoutes, MediaType, Response}
+import org.http4s.{HttpRoutes, Response}
 
 class GameRoutes[F[_]: Async](
     gameServerState: Ref[F, GameServerState],
@@ -31,28 +30,6 @@ class GameRoutes[F[_]: Async](
       case GET -> Root / "health" =>
         Ok()
 
-      // Read the current state and format some stats in HTML
-      case GET -> Root / "metrics" =>
-        val outputStream = Stream
-          .eval(gameServerState.get)
-          .map { state =>
-            val gameCount = state.games.keys.size
-            val games = state.games.map { case (gameId, game) => s"$gameId -> $game" }
-            s"""
-               |<html>
-               |<title>Chat Server State</title>
-               |<body>
-               |<div>Games: ${gameCount}</div>
-               |<ul>
-               |${games.map("<li>" + _ + "</li>").mkString("\n")}
-               |</ul>
-               |</body>
-               |</html>
-              """.stripMargin
-          }
-
-        Ok(outputStream, `Content-Type`(MediaType.text.html))
-
       case PUT -> Root / "games" / gameId =>
         gameServerState.modify { state =>
           state.createGame(gameId) match {
@@ -60,19 +37,6 @@ class GameRoutes[F[_]: Async](
             case Left(AlreadyExists) => (state, Conflict())
           }
         }.flatten
-      case GET -> Root / "games" / gameId / "debug" =>
-        val outputStream = Stream
-          .eval(gameServerState.get)
-          .map(state => s"""
-               |<html>
-               |<title>Game $gameId:</title>
-               |<body>
-               |<div>${state.games(gameId).toString}</div>
-               |</body>
-               |</html>
-              """.stripMargin)
-
-        Ok(outputStream, `Content-Type`(MediaType.text.html))
       // Bind a WebSocket connection for a user
       case GET -> Root / "games" / gameId / "ws" / p =>
         parsePlayer(p) match {
