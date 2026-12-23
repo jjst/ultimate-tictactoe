@@ -1,8 +1,8 @@
 const app = Elm.Main.init({
   flags: {
     basePath: new URL(".", document.currentScript.src).pathname,
-    // No server is hosted at the moment: null turns remote play off.
-    remotePlayServerUrl: null,
+    remotePlayServerUrl:
+      "https://ultimate-tictactoe-server-444118021172.europe-west1.run.app",
   },
 });
 
