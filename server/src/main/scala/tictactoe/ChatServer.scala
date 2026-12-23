@@ -15,16 +15,24 @@ object ChatServer extends IOApp {
       .flatMap(Port.fromString)
       .getOrElse(Port.fromInt(8080).get)
 
+    // Fail at startup rather than run with limits that do not work.
+    val trustedProxies = sys.env.get("TRUSTED_PROXIES").fold(0) { value =>
+      value.toIntOption
+        .filter(_ >= 0)
+        .getOrElse(sys.error("TRUSTED_PROXIES must be a number, 0 or more"))
+    }
+
     for {
+      limits <- VisitorLimits.create[IO](trustedProxies)
       games <- GameServer.create[IO]()
       server = EmberServerBuilder
         .default[IO]
         .withHost(Host.fromString("0.0.0.0").get)
         .withPort(port)
-        .withHttpWebSocketApp(ws => CORS.policy(new GameRoutes[IO](games, ws).routes.orNotFound))
+        .withHttpWebSocketApp(ws => CORS.policy(new GameRoutes[IO](games, limits, ws).routes.orNotFound))
         .build
       heartbeat = Stream.awakeEvery[IO](30.seconds).evalMap(_ => games.heartbeat)
-      expiry = Stream.awakeEvery[IO](1.minute).evalMap(_ => games.removeIdleGames)
+      expiry = Stream.awakeEvery[IO](1.minute).evalMap(_ => games.removeIdleGames *> limits.cleanUp)
       _ <- server.use(_ => heartbeat.concurrently(expiry).compile.drain)
     } yield ExitCode.Success
   }

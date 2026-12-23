@@ -46,6 +46,8 @@ is tracked in
 that has billing enabled, run from the repository root
 
 ```sh
+gcloud iam service-accounts create ultimate-tictactoe-server
+
 gcloud run deploy ultimate-tictactoe-server \
   --source server \
   --region europe-west1 \
@@ -55,11 +57,16 @@ gcloud run deploy ultimate-tictactoe-server \
   --concurrency 500 \
   --cpu 1 \
   --memory 512Mi \
-  --timeout 3600
+  --timeout 3600 \
+  --set-env-vars TRUSTED_PROXIES=1 \
+  --service-account "ultimate-tictactoe-server@$(gcloud config get-value project).iam.gserviceaccount.com"
 ```
 
 Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
 
+- Create the service account once, and give it no roles: the server needs no
+  access to Google Cloud. The default account may be able to change the whole
+  project.
 - Keep a single instance: games are held in memory, so two instances would
   not share them. They are lost when the server stops, which happens when
   nobody is connected, and on each deployment.
@@ -67,6 +74,21 @@ Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
   UI then reconnects, and the server sends the game back.
 - The server deletes a game once nobody has been connected to it for an hour,
   and holds at most 10,000 games.
+- Each IP address can hold 20 connections and create 10 games per minute.
+  `TRUSTED_PROXIES` is the number of proxies that add an address to
+  `X-Forwarded-For`: 1 for Cloud Run alone, 2 behind a Google load balancer.
+  Without it, everyone shares the limits of the proxy's address.
+- Google does not document this header for Cloud Run alone, so check it after
+  deploying. Run the following from one network. It must end with 429s, or a
+  visitor can dodge the limits with a fake address. Then create a remote game
+  from another network, such as a phone: it must still work.
+
+  ```sh
+  for i in $(seq 15); do
+    curl -s -o /dev/null -w '%{http_code}\n' -X PUT \
+      -H "X-Forwarded-For: 192.0.2.$i" "$SERVER_URL/games/limit-check-$i"
+  done
+  ```
 
 ## Continuous integration
 
