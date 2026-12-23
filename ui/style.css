@@ -1,84 +1,118 @@
-.windowtitle {
-  color: #111;
-  font-family: Oswald, sans-serif;
-  text-transform: uppercase;
-  text-align: center;
-  text-decoration: none;
-  font-weight: bold;
-  font-size: 20px;
-  margin-top: 10px;
-  margin-bottom: 80px;
+* {
+  box-sizing: border-box;
 }
 
-* {
+body {
+  margin: 0;
+  color: #17243b;
+  background: #f5f7fb;
+  font:
+    500 1rem/1.4 system-ui,
+    sans-serif;
+}
+
+#window,
+button.menu-item,
+.turn {
   text-transform: uppercase;
-  text-decoration: none;
-  font-weight: bold;
-  font-family: Oswald, sans-serif;
+}
+
+.game {
+  --gutter: clamp(6px, 1.8vmin, 24px);
+
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  height: 100dvh;
+  padding: var(--gutter);
+  position: relative;
+}
+
+.game > svg {
+  display: block;
+  width: min(100%, calc(100vh - 2 * var(--gutter)));
+  width: min(100%, calc(100dvh - 2 * var(--gutter)));
+  aspect-ratio: 1;
+  background: white;
+  border-radius: 1.6%;
+  box-shadow: 0 3px 20px #142c5012;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+#window-container {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding: clamp(12px, 4vmin, 32px);
+  overflow: auto;
+  background: #e8eef5b8;
+}
+
+#window {
+  width: min(100%, 28rem);
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(10px, 2vmin, 18px);
+  padding: clamp(16px, 4vmin, 36px);
+  background: white;
+  text-align: center;
+  border-radius: 20px;
+  box-shadow: 0 12px 48px #132a4c26;
+}
+
+.windowtitle {
+  font-size: clamp(1.25rem, 5.7vmin, 2rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  margin-bottom: 0.3em;
+}
+
+.menu-item {
+  width: 100%;
+  margin: 0;
+}
+
+.menu-item p {
+  margin: 0.3em 0;
+}
+
+input.menu-item,
+button.menu-item {
+  border-radius: 10px;
+  font: inherit;
+  color: inherit;
+  padding: 10px;
+  min-height: clamp(46px, 7vmin, 58px);
 }
 
 input.menu-item {
   text-transform: none;
-  font-size: 16px;
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-.menu-item {
-  margin-bottom: 30px;
-  text-align: center;
-  text-decoration: none;
-  width: 100%;
+  border: 1px solid #8591aa;
 }
 
 button.menu-item {
-  padding: 15px 32px;
-  background-color: #ced0ce;
-  border: none;
-  color: #1c140d;
-  font-weight: bold;
   cursor: pointer;
-  display: block;
-  font-size: 16px;
+  background: #eaf0fb;
+  border: 0;
+  font-weight: 700;
+  touch-action: manipulation;
 }
 
-div#window-container {
-  border: 2px solid #1c140d;
-  background: #e6e8e6;
-  overflow: hidden;
-  position: absolute;
-  top: 20%;
-  height: 60%;
-  left: 10%;
-  width: 80%;
+button.menu-item:first-of-type {
+  background: #264dcc;
+  color: white;
 }
 
-div#window {
-  position: relative;
-  padding: 50px;
+button.menu-item:focus-visible {
+  outline: 3px solid #e37625;
+  outline-offset: 3px;
 }
 
-div#windowcontent {
-  position: relative;
-}
-
-h1 {
-  color: #1c140d;
-}
-
-/* unvisited link */
-a:link {
-  color: #1c140d;
-}
-
-/* visited link */
-a:visited {
-  color: #2c240d;
-}
-
-/* mouse over link */
-a:hover {
-  color: #5c540d;
+button.menu-item:active {
+  filter: brightness(0.9);
 }
 
 @keyframes blink-anim {
@@ -170,8 +204,14 @@ a:hover {
   opacity: 0;
 }
 
-.ghost:hover {
-  opacity: 0.6;
+@media (hover: hover) {
+  .ghost:hover {
+    opacity: 0.6;
+  }
+
+  button.menu-item:hover {
+    filter: brightness(0.94);
+  }
 }
 
 @keyframes active-board-anim {
@@ -214,7 +254,7 @@ a:hover {
   }
 
   to {
-    opacity: 0.9;
+    opacity: 1;
   }
 }
 
@@ -222,9 +262,47 @@ a:hover {
   opacity: 0; /* make things invisible upon start */
   animation: window-fade-in ease-in 1;
   animation-fill-mode: forwards;
-  animation-duration: 0.5s;
+  animation-duration: 0.2s;
 }
 
 .window-fade-in.delay {
   animation-delay: 1.5s;
+}
+
+/* Only use the space outside the square board. */
+.turn {
+  position: absolute;
+  display: none;
+  align-items: center;
+  gap: 0.6em;
+  font-weight: 650;
+  font-size: clamp(1rem, 2.4vmin, 1.35rem);
+}
+
+.turn-mark {
+  color: #264dcc;
+  font-size: 1.55em;
+  font-weight: 850;
+  line-height: 1;
+}
+
+.turn-mark.circle {
+  color: #c52535;
+}
+
+@media (height >= calc(100vw + 8rem)) {
+  .turn {
+    display: flex;
+    top: calc((100% - 100vw) / 4);
+    transform: translateY(-50%);
+  }
+}
+
+@media (width >= calc(100vh + 16rem)) {
+  .turn {
+    display: flex;
+    flex-direction: column;
+    left: calc((100% - 100dvh) / 4);
+    transform: translateX(-50%);
+  }
 }
