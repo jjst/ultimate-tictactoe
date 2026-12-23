@@ -1,4 +1,4 @@
-package eu.jjst
+package tictactoe
 
 import cats.effect.{ExitCode, IO, IOApp, Ref}
 import cats.effect.std.Queue

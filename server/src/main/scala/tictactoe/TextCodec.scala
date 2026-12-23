@@ -1,8 +1,8 @@
-package eu.jjst
+package tictactoe
 
 import com.typesafe.scalalogging.LazyLogging
-import eu.jjst.Models.{Coords, Move, Player}
-import eu.jjst.OutputMessage.{GameStarted, KeepAlive, MovePlayed, PlayerJoined, PlayerLeft}
+import tictactoe.Models.{Coords, Move, Player}
+import tictactoe.OutputMessage.{GameStarted, KeepAlive, MovePlayed, PlayerJoined, PlayerLeft}
 
 trait TextEncoder[T] {
   def encode(t: T): String

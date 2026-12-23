@@ -1,8 +1,8 @@
-package eu.jjst
+package tictactoe
 
-import eu.jjst.Delivery._
-import eu.jjst.Models._
-import eu.jjst.OutputMessage._
+import tictactoe.Delivery._
+import tictactoe.Models._
+import tictactoe.OutputMessage._
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
