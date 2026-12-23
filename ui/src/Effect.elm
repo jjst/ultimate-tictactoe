@@ -1,0 +1,55 @@
+module Effect exposing (Effect(..), perform)
+
+{-| Everything the app can ask the outside world to do.
+
+Tests can inspect these values, which is not possible with a `Cmd`.
+
+-}
+
+import AI
+import Browser.Navigation as Nav
+import GameId exposing (GameId)
+import GameServer
+import Player exposing (Player)
+import Process
+import Task
+import UltimateTicTacToe
+
+
+type Effect msg
+    = None
+    | ReplaceUrl String
+    | Sleep Float msg
+    | GetAIMove AI.Difficulty UltimateTicTacToe.GameState (Maybe UltimateTicTacToe.Move -> msg)
+    | GenerateGameId (GameId -> msg)
+    | CreateGame GameServer.ServerUrl GameId (GameServer.CreateGameResult -> msg)
+    | JoinGame GameServer.ServerUrl GameId Player
+    | PlayMove Player UltimateTicTacToe.Move
+
+
+perform : Nav.Key -> Effect msg -> Cmd msg
+perform key effect =
+    case effect of
+        None ->
+            Cmd.none
+
+        ReplaceUrl url ->
+            Nav.replaceUrl key url
+
+        Sleep milliseconds msg ->
+            Process.sleep milliseconds |> Task.perform (\_ -> msg)
+
+        GetAIMove difficulty gameState toMsg ->
+            AI.nextMove toMsg difficulty gameState
+
+        GenerateGameId toMsg ->
+            GameServer.generateGameId toMsg
+
+        CreateGame serverUrl gameId toMsg ->
+            GameServer.createGame toMsg serverUrl gameId
+
+        JoinGame serverUrl gameId player ->
+            GameServer.joinGame serverUrl gameId player
+
+        PlayMove player move ->
+            GameServer.playMove player move

@@ -24,15 +24,6 @@ port gameMessageReceiver : (String -> msg) -> Sub msg
 
 
 
--- SUBSCRIPTIONS
-
-
-onRemoteGameEvent : GameId.GameId -> (RemoteGameEvent -> msg) -> Sub msg
-onRemoteGameEvent gameId f =
-    gameMessageReceiver decodeGameMessage |> Sub.map f
-
-
-
 -- MODELS
 
 
@@ -119,8 +110,8 @@ parseResponse gameId result =
             UnexpectedError other
 
 
-joinGame : (JoinGameResult -> msg) -> ServerUrl -> GameId.GameId -> Player -> Cmd msg
-joinGame f serverUrl gameId player =
+joinGame : ServerUrl -> GameId.GameId -> Player -> Cmd msg
+joinGame serverUrl gameId player =
     let
         p =
             case player of
@@ -134,8 +125,8 @@ joinGame f serverUrl gameId player =
     joinRemoteGame (String.replace "https" "wss" (serverUrl ++ "/games/" ++ gameId ++ "/ws/" ++ p))
 
 
-playMove : ServerUrl -> GameId.GameId -> Player -> UltimateTicTacToe.Move -> Cmd msg
-playMove serverUrl gameId player move =
+playMove : Player -> UltimateTicTacToe.Move -> Cmd msg
+playMove player move =
     sendGameMessage ("M " ++ encodePlayer player ++ " " ++ encodeMove move)
 
 

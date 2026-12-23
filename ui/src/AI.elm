@@ -32,19 +32,17 @@ type alias ScoredMove =
 
 nextMove : (Maybe Move -> msg) -> Difficulty -> GameState -> Cmd msg
 nextMove f difficulty gameState =
-    let
-        randomNextMove =
-            gameState
-                |> scoreMoves
-                -- score each available move
-                |> degradeMoves difficulty
-                -- degrade the moves according to difficulty level
-                |> Random.andThen pickMove
+    Random.generate f (moveGenerator difficulty gameState)
 
-        -- pick one of the best scored moves
-    in
-    Random.generate identity randomNextMove
-        |> Cmd.map f
+
+moveGenerator : Difficulty -> GameState -> Random.Generator (Maybe Move)
+moveGenerator difficulty gameState =
+    gameState
+        |> scoreMoves
+        -- score each available move
+        |> degradeMoves difficulty
+        -- degrade the moves according to difficulty level
+        |> Random.andThen pickMove
 
 
 
