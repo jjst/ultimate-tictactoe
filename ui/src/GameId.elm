@@ -11,4 +11,4 @@ type alias GameId =
 
 random : Random.Generator GameId
 random =
-    Random.String.string 4 Random.Char.english |> Random.map String.toUpper
+    Random.String.string 8 Random.Char.english |> Random.map String.toUpper

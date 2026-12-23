@@ -13,6 +13,9 @@ object Models {
   // FIXME: use tagged types or something typesafer
   type GameId = String
 
+  // IDs come from the URL: bound their size and keep control characters out of the logs.
+  def isValidGameId(id: String): Boolean = id.matches("[A-Za-z0-9-]{1,64}")
+
   sealed trait Player
 
   object Player {
@@ -29,6 +32,9 @@ object Models {
     def add(p: Player): Game =
       this.copy(playersInGame + p)
     def enoughPlayers: Boolean = playersInGame.size >= 2
+    def isTaken(move: Move): Boolean = moves.exists { m =>
+      m.outerBoardCoords == move.outerBoardCoords && m.innerBoardCoords == move.innerBoardCoords
+    }
   }
 
 }
@@ -84,6 +90,9 @@ case class GameServerState(games: Map[GameId, Game]) extends LazyLogging {
           (this, Seq.empty)
         case Some(g) if !g.enoughPlayers =>
           logger.error(s"[game: $gameId] Game not in progress")
+          (this, Seq.empty)
+        case Some(g) if g.isTaken(move) =>
+          logger.warn(s"[game: $gameId] Cell already taken")
           (this, Seq.empty)
         case Some(Game(players, activePlayer, moves)) =>
           if (move.player != activePlayer) {

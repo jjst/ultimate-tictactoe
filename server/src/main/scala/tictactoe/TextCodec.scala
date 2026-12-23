@@ -40,15 +40,18 @@ object TextCodecs extends LazyLogging {
         case Array(p, x1, y1, x2, y2) =>
           val move = for {
             player <- Map("X" -> Player.X, "O" -> Player.O).get(p)
-            outerX <- x1.toIntOption
-            outerY <- y1.toIntOption
-            innerX <- x2.toIntOption
-            innerY <- y2.toIntOption
+            outerX <- decodeCoord(x1)
+            outerY <- decodeCoord(y1)
+            innerX <- decodeCoord(x2)
+            innerY <- decodeCoord(y2)
           } yield Move(player, Coords(outerX, outerY), Coords(innerX, innerY))
           move.toRight(TextDecodeError)
         case _ =>
           Left(TextDecodeError)
       }
+
+    private def decodeCoord(txt: String): Option[Int] =
+      txt.toIntOption.filter(c => c >= 1 && c <= 3)
   }
 
   implicit val outputMessageEncoder: TextEncoder[OutputMessage] = new TextEncoder[OutputMessage] {
