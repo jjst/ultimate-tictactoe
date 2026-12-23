@@ -121,8 +121,18 @@ boardOwner board =
 
 
 winner : UltimateTicTacToeBoard -> Maybe Winner
-winner =
-    Board.winner boardOwner
+winner board =
+    case Board.winner boardOwner board of
+        Just theWinner ->
+            Just theWinner
+
+        Nothing ->
+            -- Drawn boards have no owner, but they are finished all the same
+            if board |> flatten |> L.all (\b -> TicTacToe.winner b /= Nothing) then
+                Just (Right Draw)
+
+            else
+                Nothing
 
 
 
