@@ -2,13 +2,18 @@ package tictactoe
 
 import cats.effect.{ExitCode, IO, IOApp}
 import com.comcast.ip4s.{Host, Port}
+import com.typesafe.scalalogging.LazyLogging
 import fs2.Stream
 import org.http4s.ember.server.EmberServerBuilder
 import org.http4s.server.middleware.CORS
 
 import scala.concurrent.duration._
 
-object ChatServer extends IOApp {
+object ChatServer extends IOApp with LazyLogging {
+  // By default these are printed directly, where logback.xml cannot limit them.
+  override protected def reportFailure(error: Throwable): IO[Unit] =
+    IO(logger.error("Unhandled error", error))
+
   def run(args: List[String]): IO[ExitCode] = {
     val port = args.headOption
       .orElse(sys.env.get("PORT"))

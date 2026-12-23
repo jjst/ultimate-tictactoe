@@ -19,6 +19,7 @@ class VisitorLimits[F[_]: Async] private (
     trustedProxies: Int,
     maxConnections: Int,
     maxNewGames: Int,
+    maxNewConnections: Int,
     period: FiniteDuration
 ) {
   import VisitorLimits._
@@ -48,15 +49,28 @@ class VisitorLimits[F[_]: Async] private (
     }
 
   def canConnect(visitor: String): F[Boolean] =
-    visitors.get.map(_.get(visitor).forall(_.connections < maxConnections))
+    Clock[F].monotonic.flatMap { now =>
+      visitors.get.map(_.get(visitor).forall(u => mayConnect(u.since(now - period))))
+    }
+
+  private def mayConnect(usage: Usage): Boolean =
+    usage.connections < maxConnections && usage.newConnections.size < maxNewConnections
 
   /** Counts a connection until released. False if the visitor has too many. */
   def connection(visitor: String): Resource[F, Boolean] =
     Resource.make(
-      visitors.modify { all =>
-        val usage = all.getOrElse(visitor, Usage())
-        if (usage.connections >= maxConnections) (all, false)
-        else (all.updated(visitor, usage.copy(connections = usage.connections + 1)), true)
+      Clock[F].monotonic.flatMap { now =>
+        visitors.modify { all =>
+          val usage = all.getOrElse(visitor, Usage()).since(now - period)
+          if (!mayConnect(usage)) (all, false)
+          else {
+            val connected = usage.copy(
+              connections = usage.connections + 1,
+              newConnections = now :: usage.newConnections
+            )
+            (all.updated(visitor, connected), true)
+          }
+        }
       }
     )(allowed =>
       visitors
@@ -74,8 +88,13 @@ class VisitorLimits[F[_]: Async] private (
 }
 
 object VisitorLimits {
-  private case class Usage(connections: Int = 0, newGames: List[FiniteDuration] = Nil) {
-    def since(time: FiniteDuration): Usage = copy(newGames = newGames.filter(_ > time))
+  private case class Usage(
+      connections: Int = 0,
+      newGames: List[FiniteDuration] = Nil,
+      newConnections: List[FiniteDuration] = Nil
+  ) {
+    def since(time: FiniteDuration): Usage =
+      copy(newGames = newGames.filter(_ > time), newConnections = newConnections.filter(_ > time))
   }
 
   // One IPv6 subscriber usually controls a whole /64 network.
@@ -89,9 +108,10 @@ object VisitorLimits {
       trustedProxies: Int,
       maxConnections: Int = 20,
       maxNewGames: Int = 10,
+      maxNewConnections: Int = 60,
       period: FiniteDuration = 1.minute
   ): F[VisitorLimits[F]] =
     Ref
       .of[F, Map[String, Usage]](Map.empty)
-      .map(new VisitorLimits(_, trustedProxies, maxConnections, maxNewGames, period))
+      .map(new VisitorLimits(_, trustedProxies, maxConnections, maxNewGames, maxNewConnections, period))
 }

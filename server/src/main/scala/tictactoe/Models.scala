@@ -66,7 +66,7 @@ case class GameServerState(games: Map[GameId, Game]) extends LazyLogging {
     case JoinGame(gameId, player) =>
       games.get(gameId) match {
         case None =>
-          logger.error(s"[game: $gameId] Game doesn't exist, cannot join")
+          logger.debug(s"[game: $gameId] Game doesn't exist, cannot join")
           (this, Seq.empty)
         case Some(game) =>
           if (game.enoughPlayers)
@@ -95,17 +95,17 @@ case class GameServerState(games: Map[GameId, Game]) extends LazyLogging {
     case PlayMove(gameId, move) =>
       games.get(gameId) match {
         case None =>
-          logger.error(s"[game: $gameId] Game doesn't exist, cannot play move")
+          logger.debug(s"[game: $gameId] Game doesn't exist, cannot play move")
           (this, Seq.empty)
         case Some(g) if !g.enoughPlayers =>
-          logger.error(s"[game: $gameId] Game not in progress")
+          logger.debug(s"[game: $gameId] Game not in progress")
           (this, Seq.empty)
         case Some(g) if g.isTaken(move) =>
-          logger.warn(s"[game: $gameId] Cell already taken")
+          logger.debug(s"[game: $gameId] Cell already taken")
           (this, Seq.empty)
         case Some(game @ Game(_, activePlayer, moves, _)) =>
           if (move.player != activePlayer) {
-            logger.error(s"[game: $gameId] ${move.player} cannot play, they are not the active player!")
+            logger.debug(s"[game: $gameId] ${move.player} cannot play, they are not the active player!")
             (this, Seq.empty)
           } else {
             val newGameState = {
@@ -157,7 +157,7 @@ case class GameServerState(games: Map[GameId, Game]) extends LazyLogging {
 
   private def joinExistingGame(gameId: GameId, game: Game, player: Player) = {
     val newGame = game.add(player)
-    logger.info(s"[game: $gameId] Player $player joined")
+    logger.debug(s"[game: $gameId] Player $player joined")
     logger.debug(s"[game: $gameId] New game state: $newGame")
     GameServerState(this.games.updated(gameId, newGame))
   }

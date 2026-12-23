@@ -2,7 +2,6 @@ package tictactoe
 
 import cats.effect.Async
 import cats.syntax.all._
-import com.typesafe.scalalogging.LazyLogging
 import fs2.{Pipe, Stream}
 import org.http4s.dsl.Http4sDsl
 import org.http4s.server.websocket.WebSocketBuilder2
@@ -17,8 +16,9 @@ class GameRoutes[F[_]: Async](
     games: GameServer[F],
     limits: VisitorLimits[F],
     ws: WebSocketBuilder2[F]
-) extends Http4sDsl[F]
-    with LazyLogging {
+) extends Http4sDsl[F] {
+  // A game has at most 81 moves, shared by two players.
+  private val MaxMessages = 500L
 
   val routes: HttpRoutes[F] =
     HttpRoutes.of[F] {
@@ -76,9 +76,12 @@ class GameRoutes[F[_]: Async](
               tictactoe.Text.decode[Move](text.drop(1).trim)
             }
             .evalMap {
-              case Right(move) if move.player == player => connection.play(move)
-              case _                                    => Async[F].delay(logger.warn("Invalid move"))
+              case Right(move) if move.player == player => connection.play(move).as(true)
+              case _                                    => false.pure[F]
             }
+            // The UI never sends anything else, nor this many moves: hang up.
+            .takeWhile(identity)
+            .take(MaxMessages)
             .drain
 
           connection.messages

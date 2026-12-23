@@ -102,7 +102,7 @@ class GameRoutesSpec extends AnyWordSpec with Matchers with Eventually {
       statuses shouldBe List(NotImplemented, NotImplemented)
     }
 
-    "ignore moves sent on behalf of the opponent" in
+    "hang up on a client that sends moves on behalf of the opponent" in
       serve { base =>
         val x = new Client(s"$base/games/valid-existing-game-id/ws/x")
         x.next() shouldBe "J X"
@@ -110,16 +110,23 @@ class GameRoutesSpec extends AnyWordSpec with Matchers with Eventually {
         o.next() shouldBe "J O"
         o.next() shouldBe "S"
         o.send("M X 1 1 1 1")
+        x.next() shouldBe "J O"
+        x.next() shouldBe "S"
+        x.next() shouldBe "L O"
+        val o2 = new Client(s"$base/games/valid-existing-game-id/ws/o")
+        // Its forged move was not played.
+        o2.next() shouldBe "J O"
+        o2.next() shouldBe "S"
         x.send("M X 2 2 2 2")
-        o.next() shouldBe "M X 2 2 2 2"
+        o2.next() shouldBe "M X 2 2 2 2"
         x.close()
-        o.next() shouldBe "L X"
+        o2.next() shouldBe "L X"
         // The place is free again once its player has left.
         val again = new Client(s"$base/games/valid-existing-game-id/ws/x")
         again.next() shouldBe "J X"
         again.next() shouldBe "M X 2 2 2 2"
         again.close()
-        o.close()
+        o2.close()
       }
 
     "return 404 on join if invalid player (GET /games/:game-id/ws/:player" in {

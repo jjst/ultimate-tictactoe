@@ -64,6 +64,14 @@ gcloud run deploy ultimate-tictactoe-server \
 
 Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
 
+- **Cloud Run bills for usage, and visitors decide the usage.** The limits in
+  the server do not cap the bill: every request that reaches it costs money,
+  even one it refuses. A single instance bounds the cost of CPU and memory, but
+  not of requests, traffic and logs. Before sharing the address, set a
+  [spend cap](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps)
+  on Cloud Run. It pauses the service, but with a delay, so usage in the
+  meantime is still billed. A budget alert alone stops nothing. On a host with
+  a flat price, an attack can only cause an outage.
 - Create the service account once, and give it no roles: the server needs no
   access to Google Cloud. The default account may be able to change the whole
   project.
@@ -74,7 +82,8 @@ Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
   UI then reconnects, and the server sends the game back.
 - The server deletes a game once nobody has been connected to it for an hour,
   and holds at most 10,000 games.
-- Each IP address can hold 20 connections and create 10 games per minute.
+- Each IP address can hold 20 connections, and per minute open 60 and create 10
+  games.
   `TRUSTED_PROXIES` is the number of proxies that add an address to
   `X-Forwarded-For`: 1 for Cloud Run alone, 2 behind a Google load balancer.
   Without it, everyone shares the limits of the proxy's address.
