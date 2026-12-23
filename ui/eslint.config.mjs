@@ -11,4 +11,8 @@ export default [
     },
     rules: { "no-var": "error", "prefer-const": "error", eqeqeq: "error" },
   },
+  {
+    files: ["tests/*.mjs"],
+    languageOptions: { globals: globals.node },
+  },
 ];

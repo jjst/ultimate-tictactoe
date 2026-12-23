@@ -8,28 +8,44 @@ const app = Elm.Main.init({
 
 let socket = null;
 
+function disconnect() {
+  if (socket) {
+    socket.close();
+    socket = null;
+  }
+}
+
 app.ports.joinRemoteGame.subscribe(function (gameUrl) {
+  disconnect();
   console.log("Creating new websocket to url: " + gameUrl);
+  let newSocket;
   try {
-    socket = new WebSocket(gameUrl);
+    newSocket = new WebSocket(gameUrl);
   } catch (err) {
     app.ports.gameMessageReceiver.send("E " + err);
     return;
   }
-  // When a message comes into our WebSocket, we pass the message along
-  // to the `messageReceiver` port.
-  socket.addEventListener("error", function (error) {
+  socket = newSocket;
+
+  // A socket that has been replaced must not affect the current game.
+  function receive(message) {
+    if (socket === newSocket) {
+      app.ports.gameMessageReceiver.send(message);
+    }
+  }
+  newSocket.addEventListener("error", function (error) {
     console.error("Error! " + error);
-    app.ports.gameMessageReceiver.send("E " + error);
+    receive("E " + error);
   });
-  // When a message comes into our WebSocket, we pass the message along
-  // to the `messageReceiver` port.
-  socket.addEventListener("message", function (event) {
-    app.ports.gameMessageReceiver.send(event.data);
+  newSocket.addEventListener("message", function (event) {
+    receive(event.data);
   });
-  // When a command goes to the `sendMessage` port, we pass the message
-  // along to the WebSocket.
-  app.ports.sendGameMessage.subscribe(function (message) {
+});
+
+app.ports.leaveRemoteGame.subscribe(disconnect);
+
+app.ports.sendGameMessage.subscribe(function (message) {
+  if (socket && socket.readyState === WebSocket.OPEN) {
     socket.send(message);
-  });
+  }
 });

@@ -96,6 +96,9 @@ simulateEffect effect =
             SimulatedEffect.Ports.send "joinRemoteGame"
                 (Encode.string (gameId ++ " " ++ Player.toString player))
 
+        Effect.LeaveGame ->
+            SimulatedEffect.Ports.send "leaveRemoteGame" Encode.null
+
         Effect.PlayMove player _ ->
             SimulatedEffect.Ports.send "sendGameMessage"
                 (Encode.string (Player.toString player))
@@ -162,6 +165,20 @@ serverIsDown =
 remoteOption : List Test.Html.Selector.Selector
 remoteOption =
     [ text "2 Players (remote)" ]
+
+
+{-| The same moves as `takeFirstCell 50`, as sent by the server.
+-}
+finishedRemoteGame : Game
+finishedRemoteGame =
+    remoteMoves
+        |> List.foldl fromServer (start "?game=ABCD" |> fromServer "J O" |> fromServer "S")
+        |> ProgramTest.ensureViewHas [ text "O wins! Replay:" ]
+
+
+expectDisconnected : Game -> Expect.Expectation
+expectDisconnected =
+    ProgramTest.expectOutgoingPortValues "leaveRemoteGame" (Decode.null ()) (Expect.equal [ () ])
 
 
 fromServer : String -> Game -> Game
@@ -296,6 +313,43 @@ tests =
                         |> ensureTurn "X"
                         |> clickEmptyCell "active-board" 0
                         |> ProgramTest.expectOutgoingPortValues "sendGameMessage" Decode.string (Expect.equal [ "X" ])
+            , test "starts on an empty board after another game" <|
+                \_ ->
+                    start ""
+                        |> serverIsUp
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> takeFirstCell 50
+                        |> serverIsUp
+                        |> ProgramTest.clickButton "2 Players (remote)"
+                        |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
+                        |> fromServer "J X"
+                        |> fromServer "J O"
+                        |> fromServer "S"
+                        |> emptyCells 81
+            , test "stays on the menu if the game is created after cancelling" <|
+                \_ ->
+                    start ""
+                        |> serverIsUp
+                        |> ProgramTest.clickButton "2 Players (remote)"
+                        |> ProgramTest.clickButton "Cancel"
+                        |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
+                        |> ProgramTest.expectViewHas [ text "1 Player vs AI" ]
+            , test "disconnects when cancelling" <|
+                \_ ->
+                    start "?game=ABCD"
+                        |> fromServer "J O"
+                        |> ProgramTest.clickButton "Cancel"
+                        |> expectDisconnected
+            , test "disconnects when starting another game" <|
+                \_ ->
+                    finishedRemoteGame
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> expectDisconnected
+            , test "keeps showing the result when the opponent leaves" <|
+                \_ ->
+                    finishedRemoteGame
+                        |> fromServer "L X"
+                        |> ProgramTest.expectViewHas [ text "O wins! Replay:" ]
             , test "an invitation link joins as O, then as X if O is taken" <|
                 \_ ->
                     start "?game=ABCD"
@@ -322,3 +376,58 @@ takeFirstCell times game =
 
     else
         takeFirstCell (times - 1) (clickEmptyCell "active-board" 0 game)
+
+
+remoteMoves : List String
+remoteMoves =
+    [ "M X 1 1 1 1"
+    , "M O 1 1 1 2"
+    , "M X 1 2 1 1"
+    , "M O 1 1 1 3"
+    , "M X 1 3 1 1"
+    , "M O 1 1 2 1"
+    , "M X 2 1 1 1"
+    , "M O 1 1 2 2"
+    , "M X 2 2 1 1"
+    , "M O 1 1 2 3"
+    , "M X 2 3 1 1"
+    , "M O 1 2 1 2"
+    , "M X 1 2 1 3"
+    , "M O 1 3 1 2"
+    , "M X 1 2 2 1"
+    , "M O 2 1 1 2"
+    , "M X 1 2 2 2"
+    , "M O 2 2 1 2"
+    , "M X 1 2 2 3"
+    , "M O 2 3 1 2"
+    , "M X 1 3 1 3"
+    , "M O 1 3 2 1"
+    , "M X 2 1 1 3"
+    , "M O 1 3 2 2"
+    , "M X 2 2 1 3"
+    , "M O 1 3 2 3"
+    , "M X 2 3 1 3"
+    , "M O 2 1 2 1"
+    , "M X 2 1 2 2"
+    , "M O 2 2 2 1"
+    , "M X 2 1 2 3"
+    , "M O 2 3 2 1"
+    , "M X 2 1 3 1"
+    , "M O 3 1 1 1"
+    , "M X 2 2 2 2"
+    , "M O 2 2 2 3"
+    , "M X 2 3 2 2"
+    , "M O 2 2 3 1"
+    , "M X 3 1 1 2"
+    , "M O 2 2 3 2"
+    , "M X 3 2 1 1"
+    , "M O 2 2 3 3"
+    , "M X 3 3 1 1"
+    , "M O 2 3 2 3"
+    , "M X 2 3 3 1"
+    , "M O 3 1 1 3"
+    , "M X 3 1 2 1"
+    , "M O 3 1 2 2"
+    , "M X 3 1 2 3"
+    , "M O 3 1 3 1"
+    ]
