@@ -6,6 +6,8 @@ import tictactoe.InputMessage.{JoinGame, LeaveGame, PlayMove}
 import tictactoe.Models._
 import tictactoe.OutputMessage.{MovePlayed, GameStarted, PlayerJoined, PlayerLeft}
 
+import scala.concurrent.duration._
+
 object Models {
   case class Coords(x: Int, y: Int)
   case class Move(player: Player, outerBoardCoords: Coords, innerBoardCoords: Coords)
@@ -28,7 +30,13 @@ object Models {
       Game(playersInGame = Set.empty, activePlayer = Player.X, moves = List.empty)
   }
 
-  case class Game(playersInGame: Set[Player], activePlayer: Player, moves: List[Move]) {
+  case class Game(
+      playersInGame: Set[Player],
+      activePlayer: Player,
+      moves: List[Move],
+      // When a player last left, or when the game was created
+      lastLeft: FiniteDuration = Duration.Zero
+  ) {
     def add(p: Player): Game =
       this.copy(playersInGame + p)
     def enoughPlayers: Boolean = playersInGame.size >= 2
@@ -42,6 +50,7 @@ object Models {
 object GameServerState {
   sealed trait CreateError
   case object AlreadyExists extends CreateError
+  case object TooManyGames extends CreateError
 
   sealed trait JoinError
   case object GameDoesNotExist extends JoinError
@@ -94,7 +103,7 @@ case class GameServerState(games: Map[GameId, Game]) extends LazyLogging {
         case Some(g) if g.isTaken(move) =>
           logger.warn(s"[game: $gameId] Cell already taken")
           (this, Seq.empty)
-        case Some(Game(players, activePlayer, moves)) =>
+        case Some(game @ Game(_, activePlayer, moves, _)) =>
           if (move.player != activePlayer) {
             logger.error(s"[game: $gameId] ${move.player} cannot play, they are not the active player!")
             (this, Seq.empty)
@@ -104,7 +113,7 @@ case class GameServerState(games: Map[GameId, Game]) extends LazyLogging {
                 case Player.X => Player.O
                 case Player.O => Player.X
               }
-              Game(players, newActivePlayer, move :: moves)
+              game.copy(activePlayer = newActivePlayer, moves = move :: moves)
             }
             logger.debug(s"[game: $gameId] ${move.player} played move: ${move}")
             (this.copy(games.updated(gameId, newGameState)), Seq(MovePlayed(move)))
@@ -125,11 +134,24 @@ case class GameServerState(games: Map[GameId, Game]) extends LazyLogging {
         Right(joinExistingGame(gameId, game, player))
     }
 
-  def createGame(gameId: GameId): GameUpdate[CreateError] =
+  def touch(gameId: GameId, now: FiniteDuration): GameServerState =
+    this.copy(games.updatedWith(gameId)(_.map(_.copy(lastLeft = now))))
+
+  def removeEmptySince(time: FiniteDuration): GameServerState =
+    this.copy(games.filter { case (_, game) =>
+      game.playersInGame.nonEmpty || game.lastLeft > time
+    })
+
+  def createGame(
+      gameId: GameId,
+      now: FiniteDuration,
+      maxGames: Int
+  ): GameUpdate[CreateError] =
     this.games.get(gameId) match {
-      case Some(_) => Left(AlreadyExists)
+      case Some(_)                        => Left(AlreadyExists)
+      case None if games.size >= maxGames => Left(TooManyGames)
       case None =>
-        val newState = GameServerState(this.games.updated(gameId, Game.create()))
+        val newState = GameServerState(this.games.updated(gameId, Game.create().copy(lastLeft = now)))
         Right(newState)
     }
 

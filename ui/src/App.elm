@@ -41,7 +41,7 @@ type GameSettings
 
 type alias Config =
     { basePath : String
-    , remotePlayServerUrl : String
+    , remotePlayServerUrl : Maybe String -- Nothing turns remote play off
     }
 
 
@@ -108,7 +108,13 @@ init conf url =
             startServerCheck model
 
         Just gameId ->
-            joinRemoteGame gameId Player.O model
+            if conf.remotePlayServerUrl == Nothing then
+                ( { model | gameSettings = Remote2Players gameId Player.O (RemoteError (Expected "Remote play is not available at the moment.")) }
+                , Effect.None
+                )
+
+            else
+                joinRemoteGame gameId Player.O model
 
 
 
@@ -315,15 +321,22 @@ startServerCheck ({ serverCheck } as model) =
 
 checkServer : { number : Int, retries : Int } -> Model -> Effect Msg
 checkServer check model =
-    Effect.CheckServer model.config.remotePlayServerUrl (CheckedServer check)
+    withServer model (\url -> Effect.CheckServer url (CheckedServer check))
+
+
+withServer : Model -> (GameServer.ServerUrl -> Effect Msg) -> Effect Msg
+withServer model toEffect =
+    model.config.remotePlayServerUrl
+        |> Maybe.map toEffect
+        |> Maybe.withDefault Effect.None
 
 
 handleRemoteMessage : GameId.GameId -> Player -> RemoteMsg -> Model -> ( Model, Effect Msg )
-handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
+handleRemoteMessage gameId player message ({ gameSettings } as model) =
     case message of
         RemoteGameIdCreated ->
             ( { model | gameSettings = Remote2Players gameId player Creating, gameState = UltimateTicTacToe.init }
-            , Effect.CreateGame config.remotePlayServerUrl gameId (RemoteGameMsg gameId player << RemoteGameCreated)
+            , withServer model (\url -> Effect.CreateGame url gameId (RemoteGameMsg gameId player << RemoteGameCreated))
             )
 
         RemoteGameCreated GameServer.Success ->
@@ -407,14 +420,14 @@ handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
                         -- Hosts may limit how long a connection lasts, and phones
                         -- drop it when they sleep. The server still has the game.
                         ( { model | gameSettings = Remote2Players gameId player (Reconnecting { retries = 10 }) }
-                        , Effect.JoinGame model.config.remotePlayServerUrl gameId player
+                        , withServer model (\url -> Effect.JoinGame url gameId player)
                         )
 
         RetriedJoin ->
             case gameSettings of
                 Remote2Players _ _ (Reconnecting _) ->
                     ( model
-                    , Effect.JoinGame model.config.remotePlayServerUrl gameId player
+                    , withServer model (\url -> Effect.JoinGame url gameId player)
                     )
 
                 _ ->
@@ -502,7 +515,7 @@ joinRemoteGame gameId player model =
                     FirstTry
     in
     ( { model | gameSettings = Remote2Players gameId player (Joining try) }
-    , Effect.JoinGame model.config.remotePlayServerUrl gameId player
+    , withServer model (\url -> Effect.JoinGame url gameId player)
     )
 
 

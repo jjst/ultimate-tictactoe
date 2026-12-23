@@ -35,8 +35,9 @@ sbt run
 The server listens on port 8080 by default. Set `PORT` to change it.
 
 For local testing with the UI, temporarily set `remotePlayServerUrl` in
-`ui/bootstrap.js` to `http://127.0.0.1:8080` and reload the page. The old
-Scalingo endpoint is offline. Server hosting is tracked in
+`ui/bootstrap.js` to `http://127.0.0.1:8080` and reload the page. It is
+`null` while no server is hosted, which turns remote play off. Server hosting
+is tracked in
 [#26](https://github.com/jjst/ultimate-tictactoe/issues/26).
 
 ### Deploy to Cloud Run
@@ -64,6 +65,8 @@ Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
   nobody is connected, and on each deployment.
 - `--timeout 3600` is the longest Cloud Run allows a connection to last. The
   UI then reconnects, and the server sends the game back.
+- The server deletes a game once nobody has been connected to it for an hour,
+  and holds at most 10,000 games.
 
 ## Continuous integration
 
