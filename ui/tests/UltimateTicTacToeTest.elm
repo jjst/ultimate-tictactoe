@@ -126,4 +126,37 @@ tests =
                 nextBoardCoords
                     |> Expect.equal
                         Nothing
+        , test "is a draw when all boards are finished without three in a row, even if some are drawn" <|
+            \_ ->
+                (drawnGame "o").board
+                    |> winner
+                    |> Expect.equal (Just (Player.Right Player.Draw))
+        , test "is not over while a board is still in play" <|
+            \_ ->
+                (drawnGame "_").board
+                    |> winner
+                    |> Expect.equal Nothing
         ]
+
+
+{-| A game nobody can win. The given cell is the last one of the center board,
+which ends in a draw if it is taken by O.
+-}
+drawnGame : String -> GameState
+drawnGame lastCell =
+    fromString Player.X
+        Nothing
+        ("""
+             x x x | o o o | x x x
+             o o _ | x x _ | o o _
+             _ _ _ | _ _ _ | _ _ _
+            -------+-------+-------
+             x x x | x o x | o o o
+             o o _ | x """ ++ lastCell ++ """ o | x x _
+             _ _ _ | o x x | _ _ _
+            -------+-------+-------
+             o o o | x x x | o o o
+             x x _ | o o _ | x x _
+             _ _ _ | _ _ _ | _ _ _
+            """)
+        |> orCrash
