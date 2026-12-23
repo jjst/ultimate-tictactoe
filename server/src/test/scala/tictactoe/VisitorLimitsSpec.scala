@@ -62,6 +62,17 @@ class VisitorLimitsSpec extends AnyWordSpec with Matchers {
       test.unsafeRunSync()
     }
 
+    "limit new connections per visitor and period" in {
+      val test = for {
+        limits <- VisitorLimits.create[IO](0, maxNewConnections = 2, period = 1.second)
+        allowed <- limits.connection("a").use(IO.pure).replicateA(3)
+        other <- limits.canConnect("b")
+        _ <- IO.sleep(1100.millis)
+        later <- limits.connection("a").use(IO.pure)
+      } yield (allowed, other, later) shouldBe ((List(true, true, false), true, true))
+      test.unsafeRunSync()
+    }
+
     "limit open connections per visitor" in {
       val test = for {
         limits <- VisitorLimits.create[IO](0, maxConnections = 1)

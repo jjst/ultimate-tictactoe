@@ -1,4 +1,10 @@
 <configuration>
+    <!-- Hosts charge for logs. Visitors must not be able to fill them by causing the same error
+         over and over. -->
+    <turboFilter class="ch.qos.logback.classic.turbo.DuplicateMessageFilter">
+        <allowedRepetitions>5</allowedRepetitions>
+    </turboFilter>
+
     <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
         <!-- encoders are assigned the type
              ch.qos.logback.classic.encoder.PatternLayoutEncoder by default -->

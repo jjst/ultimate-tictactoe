@@ -62,7 +62,8 @@ gcloud run deploy ultimate-tictactoe-server \
   --service-account "ultimate-tictactoe-server@$(gcloud config get-value project).iam.gserviceaccount.com"
 ```
 
-Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
+Then [limit the bill](#limit-the-cloud-run-bill), and set `remotePlayServerUrl`
+in `ui/bootstrap.js` to the address it prints.
 
 - Create the service account once, and give it no roles: the server needs no
   access to Google Cloud. The default account may be able to change the whole
@@ -74,7 +75,8 @@ Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
   UI then reconnects, and the server sends the game back.
 - The server deletes a game once nobody has been connected to it for an hour,
   and holds at most 10,000 games.
-- Each IP address can hold 20 connections and create 10 games per minute.
+- Each IP address can hold 20 connections, and per minute open 60 and create 10
+  games.
   `TRUSTED_PROXIES` is the number of proxies that add an address to
   `X-Forwarded-For`: 1 for Cloud Run alone, 2 behind a Google load balancer.
   Without it, everyone shares the limits of the proxy's address.
@@ -89,6 +91,35 @@ Then set `remotePlayServerUrl` in `ui/bootstrap.js` to the address it prints.
       -H "X-Forwarded-For: 192.0.2.$i" "$SERVER_URL/games/limit-check-$i"
   done
   ```
+
+### Limit the Cloud Run bill
+
+Cloud Run bills for usage, and visitors decide the usage. The limits in the
+server do not cap the bill: every request that reaches it costs money, even one
+it refuses. Do both of the following before setting `remotePlayServerUrl`.
+
+1. Turn off Google's log entry for each request. Logs are billed separately,
+   and the spend cap does not cover them.
+
+   ```sh
+   gcloud logging sinks update _Default --add-exclusion='name=game-requests,filter=resource.type="cloud_run_revision" AND resource.labels.service_name="ultimate-tictactoe-server" AND log_id("run.googleapis.com/requests")'
+   ```
+
+2. Set a [spend cap](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps).
+   In the Google Cloud console, open Billing → Budgets & alerts → Create new
+   budget, then
+
+   1. Select **Spend cap enforcement**, not "Alerts only".
+   2. Select this project and the **Cloud Run** service.
+   3. Enter the monthly amount. 10 USD covers about 110 hours of the server
+      running, and the server stops when nobody is connected.
+   4. Click **Finish**.
+
+At the cap, Google pauses the server until the next month. This is not instant,
+so the usage until then is still billed: choose an amount well below what you
+could accept. The free tier does not count, so the cap can pause the server
+before you pay that amount. Google does not say whether outgoing traffic counts
+towards the cap.
 
 ## Continuous integration
 
