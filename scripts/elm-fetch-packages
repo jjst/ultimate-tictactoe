@@ -1,0 +1,47 @@
+#!/usr/bin/env -S python3 -I
+"""Download the Elm packages listed in one or more elm.json files into Elm's cache.
+
+Elm requests GitHub zipball URLs ending in "/", which some proxies reject, including
+the one in Claude Code cloud sessions. This fetches the same archives without the
+slash and checks them against the hashes published by package.elm-lang.org.
+
+Usage: scripts/elm-fetch-packages elm.json [other/elm.json ...]
+"""
+import hashlib, io, json, os, shutil, subprocess, sys, zipfile
+HOME = os.environ.get("ELM_HOME") or os.path.expanduser("~/.elm")
+CACHE = os.path.join(HOME, "0.19.1", "packages")
+SITE = "https://package.elm-lang.org/packages"
+
+def get(url):
+    cmd = ["curl", "-sSfL", "--retry", "3", "-m", "60", url]
+    return subprocess.run(cmd, check=True, capture_output=True).stdout
+
+def fetch(name, version):
+    dest = os.path.join(CACHE, name, version)
+    if os.path.isfile(dest + "/elm.json") and os.path.isdir(dest + "/src"):
+        return
+    meta = json.loads(get(f"{SITE}/{name}/{version}/endpoint.json"))
+    data = get(meta["url"].rstrip("/"))
+    if hashlib.sha1(data).hexdigest() != meta["hash"]:
+        sys.exit(f"hash mismatch: {name} {version}")
+    shutil.rmtree(dest, ignore_errors=True)
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    for item in archive.infolist():
+        path = item.filename.split("/", 1)[1]
+        wanted = path.startswith("src/") or path in ("elm.json", "LICENSE", "README.md")
+        if item.is_dir() or not wanted or ".." in path.split("/"):
+            continue
+        target = os.path.join(dest, path)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as f:
+            f.write(archive.read(item))
+    print("fetched", name, version)
+
+for project in sys.argv[1:]:
+    config = json.load(open(project))
+    if config.get("type") != "application":
+        continue
+    for section in ("dependencies", "test-dependencies"):
+        for group in config[section].values():
+            for name, version in group.items():
+                fetch(name, version)
