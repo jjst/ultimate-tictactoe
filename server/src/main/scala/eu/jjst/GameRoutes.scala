@@ -27,6 +27,10 @@ class GameRoutes[F[_]: Async](
 
   val routes: HttpRoutes[F] =
     HttpRoutes.of[F] {
+      // Lets the UI check that remote play is available
+      case GET -> Root / "health" =>
+        Ok()
+
       // Read the current state and format some stats in HTML
       case GET -> Root / "metrics" =>
         val outputStream = Stream

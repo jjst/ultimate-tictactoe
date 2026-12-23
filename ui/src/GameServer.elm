@@ -83,6 +83,24 @@ generateGameId f =
         |> Cmd.map (\g -> f (getGameId g))
 
 
+checkHealth : (Bool -> msg) -> ServerUrl -> Cmd msg
+checkHealth toMsg serverUrl =
+    Http.request
+        { method = "GET"
+        , headers = []
+        , url = serverUrl ++ "/health"
+        , body = Http.emptyBody
+        , expect = Http.expectWhatever (isHealthy >> toMsg)
+        , timeout = Just 5000
+        , tracker = Nothing
+        }
+
+
+isHealthy : Result Http.Error () -> Bool
+isHealthy result =
+    result == Ok ()
+
+
 createGame : (CreateGameResult -> msg) -> ServerUrl -> GameId.GameId -> Cmd msg
 createGame f serverUrl gameId =
     Http.request

@@ -55,6 +55,9 @@ simulateEffect effect =
         Effect.None ->
             SimulatedEffect.Cmd.none
 
+        Effect.Batch effects ->
+            SimulatedEffect.Cmd.batch (List.map simulateEffect effects)
+
         Effect.ReplaceUrl url ->
             SimulatedEffect.Navigation.replaceUrl url
 
@@ -71,6 +74,12 @@ simulateEffect effect =
         Effect.GenerateGameId toMsg ->
             SimulatedEffect.Task.succeed "ABCD"
                 |> SimulatedEffect.Task.perform toMsg
+
+        Effect.CheckServer url toMsg ->
+            SimulatedEffect.Http.get
+                { url = url ++ "/health"
+                , expect = SimulatedEffect.Http.expectWhatever (GameServer.isHealthy >> toMsg)
+                }
 
         Effect.CreateGame url gameId toMsg ->
             SimulatedEffect.Http.request
@@ -140,6 +149,21 @@ ensureTurn player =
         )
 
 
+serverIsUp : Game -> Game
+serverIsUp =
+    ProgramTest.simulateHttpOk "GET" (serverUrl ++ "/health") ""
+
+
+serverIsDown : Game -> Game
+serverIsDown =
+    ProgramTest.simulateHttpResponse "GET" (serverUrl ++ "/health") Test.Http.networkError
+
+
+remoteOption : List Test.Html.Selector.Selector
+remoteOption =
+    [ text "2 Players (remote)" ]
+
+
 fromServer : String -> Game -> Game
 fromServer message =
     ProgramTest.simulateIncomingPort "gameMessageReceiver" (Encode.string message)
@@ -198,10 +222,60 @@ tests =
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> emptyCells 81
             ]
+        , describe "The remote option"
+            [ test "is hidden until the server answers" <|
+                \_ ->
+                    start ""
+                        |> ProgramTest.ensureViewHasNot remoteOption
+                        |> ProgramTest.ensureViewHas [ text "2 Players (local)" ]
+                        |> serverIsUp
+                        |> ProgramTest.expectViewHas remoteOption
+            , test "appears if the server answers a retry" <|
+                \_ ->
+                    start ""
+                        |> serverIsDown
+                        |> ProgramTest.ensureViewHasNot remoteOption
+                        |> ProgramTest.advanceTime 5000
+                        |> serverIsUp
+                        |> ProgramTest.expectViewHas remoteOption
+            , test "stays hidden after the last retry" <|
+                \_ ->
+                    List.repeat 5 (serverIsDown >> ProgramTest.advanceTime 5000)
+                        |> List.foldl (<|) (start "")
+                        |> ProgramTest.ensureViewHasNot remoteOption
+                        |> ProgramTest.expectHttpRequests "GET" (serverUrl ++ "/health") (List.length >> Expect.equal 0)
+            , test "is checked again when a game ends" <|
+                \_ ->
+                    start ""
+                        |> serverIsUp
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> takeFirstCell 50
+                        |> serverIsDown
+                        |> ProgramTest.expectViewHasNot remoteOption
+            , test "is checked again when leaving an invitation that failed" <|
+                \_ ->
+                    start "ABCD"
+                        |> fromServer "E closed"
+                        |> fromServer "E closed"
+                        |> ProgramTest.ensureViewHas [ text "cannot play remotely" ]
+                        |> ProgramTest.clickButton "Back to main menu"
+                        |> ProgramTest.ensureViewHasNot remoteOption
+                        |> serverIsUp
+                        |> ProgramTest.expectViewHas remoteOption
+            , test "ignores a late answer to an earlier check" <|
+                \_ ->
+                    start ""
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> takeFirstCell 50
+                        |> ProgramTest.simulateHttpResponseAdvanced "GET" (serverUrl ++ "/health") 1 (Test.Http.httpResponse { statusCode = 200, headers = [], body = "" })
+                        |> serverIsDown
+                        |> ProgramTest.expectViewHas remoteOption
+            ]
         , describe "Two remote players"
             [ test "reports a server failure and returns to the menu" <|
                 \_ ->
                     start ""
+                        |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (remote)"
                         |> ProgramTest.simulateHttpResponse "PUT" (serverUrl ++ "/games/ABCD") Test.Http.networkError
                         |> ProgramTest.ensureViewHas [ text "cannot play remotely" ]
@@ -210,6 +284,7 @@ tests =
             , test "creates a game, shares its link and starts it" <|
                 \_ ->
                     start ""
+                        |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (remote)"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
                         |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
