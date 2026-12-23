@@ -35,10 +35,8 @@ sbt run
 The server listens on port 8080 by default. Set `PORT` to change it.
 
 For local testing with the UI, temporarily set `remotePlayServerUrl` in
-`ui/bootstrap.js` to `http://127.0.0.1:8080` and reload the page. It is
-`null` while no server is hosted, which turns remote play off. Server hosting
-is tracked in
-[#26](https://github.com/jjst/ultimate-tictactoe/issues/26).
+`ui/bootstrap.js` to `http://127.0.0.1:8080` and reload the page.
+Set it to `null` to turn remote play off.
 
 ### Deploy to Cloud Run
 

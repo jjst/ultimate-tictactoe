@@ -47,4 +47,5 @@ Check both projects when changing the shared WebSocket text protocol.
 The UI and server workflows in `.github/workflows/` run independently.
 On pushes to `master`, the UI workflow publishes the tested static files
 directly to GitHub Pages using an artifact and OIDC. Configure the custom
-domain in Settings → Pages. Server hosting is tracked in #26.
+domain in Settings → Pages. The server runs on
+Cloud Run and is deployed by hand: see "Deploy to Cloud Run" in `README.md`.

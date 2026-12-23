@@ -7,7 +7,7 @@ COPY src src
 RUN sbt stage
 
 FROM eclipse-temurin:21-jre
-COPY --from=build --chown=nobody /build/target/universal/stage /app
+COPY --from=build --chown=nobody:nogroup /build/target/universal/stage /app
 USER nobody
 # Listens on $PORT, or 8080 by default.
 CMD ["/app/bin/ultimate-tictactoe-server"]
