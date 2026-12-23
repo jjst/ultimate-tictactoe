@@ -14,8 +14,8 @@ npm run check
 npx serve@14.2.4 -s . -l tcp://127.0.0.1:8000
 ```
 
-Open http://127.0.0.1:8000. Serve the UI at the domain root so absolute
-asset URLs and game links work. The entry point is `ui/src/Main.elm`.
+Open http://127.0.0.1:8000. Serve the UI with a trailing slash so relative
+asset URLs and game links work at the root or under a project path. The entry point is `ui/src/Main.elm`.
 Tests live in `ui/tests/`. The check runs format validation, lint, tests
 and an optimized build. Use `npm run format` to apply formatting.
 Keep generated `ui/main.js` out of Git.

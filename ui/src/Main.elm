@@ -8,7 +8,7 @@ import Browser.Navigation as Nav
 import GameId
 import GameMode
 import GameServer
-import Html exposing (Html, button, div, input, node, p, text)
+import Html exposing (Html, button, div, input, p, text)
 import Html.Attributes as HA
 import Html.Events exposing (onClick)
 import Player exposing (..)
@@ -21,8 +21,6 @@ import Task
 import Tutorial
 import UltimateTicTacToe
 import Url
-import Url.Builder as UrlBuilder
-import Url.Parser as UrlParser
 import UrlUtils
 import Window
 
@@ -52,7 +50,8 @@ type GameSettings
 
 
 type alias Config =
-    { remotePlayServerUrl : String
+    { basePath : String
+    , remotePlayServerUrl : String
     }
 
 
@@ -96,7 +95,7 @@ init : Config -> Url.Url -> Nav.Key -> ( Model, Cmd Msg )
 init conf url key =
     let
         model =
-            { baseUrl = UrlUtils.baseUrl url
+            { baseUrl = UrlUtils.baseUrl conf.basePath url
             , navigationKey = key
             , config = conf
             , gameState = UltimateTicTacToe.init
@@ -104,37 +103,15 @@ init conf url key =
             , windowSize = { width = 0, height = 0 }
             }
     in
-    case route url of
-        Home ->
+    case UrlUtils.gameId conf.basePath url of
+        Nothing ->
             ( model
             , getInitialWindowSize
             )
 
-        JoinRemoteGame gameId ->
+        Just gameId ->
             joinRemoteGame gameId Player.O model
                 |> Tuple.mapSecond (\msg -> Cmd.batch [ getInitialWindowSize, msg ])
-
-
-
--- URL PARSING
-
-
-type Route
-    = Home
-    | JoinRemoteGame GameId.GameId
-
-
-urlParser : UrlParser.Parser (Route -> a) a
-urlParser =
-    UrlParser.oneOf
-        [ UrlParser.map Home UrlParser.top
-        , UrlParser.map JoinRemoteGame UrlParser.string
-        ]
-
-
-route : Url.Url -> Route
-route url =
-    Maybe.withDefault Home (UrlParser.parse urlParser url)
 
 
 
@@ -240,7 +217,7 @@ update msg ({ config, gameState, gameSettings, windowSize } as model) =
 
         RequestedMainMenu ->
             ( { model | gameSettings = NotYetSelected }
-            , Nav.replaceUrl model.navigationKey (UrlBuilder.absolute [] [])
+            , Nav.replaceUrl model.navigationKey model.baseUrl.path
             )
 
         ChoseMainMenuOption (Play gameMode) ->
@@ -330,7 +307,7 @@ handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
             if p == player then
                 -- We successfully joined the game!
                 ( { model | gameSettings = Remote2Players gameId player WaitingForPlayers }
-                , Nav.replaceUrl model.navigationKey (UrlBuilder.absolute [ gameId ] [])
+                , Nav.replaceUrl model.navigationKey (UrlUtils.gameUrl model.baseUrl gameId).path
                 )
 
             else
@@ -485,7 +462,7 @@ view ({ gameSettings, windowSize } as model) =
                     viewMainElements minSize model
 
         html =
-            div mainDivStyles ([ css "style.css" ] ++ elementsToDisplay)
+            div mainDivStyles elementsToDisplay
     in
     { title = "Ultimate Tic-Tac-Toe"
     , body = [ html ]
@@ -518,14 +495,14 @@ viewMainElements minSize { baseUrl, gameState, gameSettings } =
                 ( Remote2Players gameId player WaitingForPlayers, _ ) ->
                     let
                         gameUrl =
-                            { baseUrl | path = "/" ++ gameId }
+                            UrlUtils.gameUrl baseUrl gameId
                     in
                     Just (viewWaitingForPlayerMenu gameUrl player)
 
                 ( Remote2Players gameId player PlayerDisconnected, _ ) ->
                     let
                         gameUrl =
-                            { baseUrl | path = "/" ++ gameId }
+                            UrlUtils.gameUrl baseUrl gameId
                     in
                     Just (viewPlayerDisconnectedMenu gameUrl player)
 
@@ -722,8 +699,3 @@ viewGameState minSize gameSettings gameState =
         , HA.style "cursor" cursorStyle
         ]
         [ svgView ]
-
-
-css : String -> Html a
-css path =
-    node "link" [ HA.rel "stylesheet", HA.href path ] []

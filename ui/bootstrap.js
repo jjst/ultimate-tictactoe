@@ -1,5 +1,6 @@
 const app = Elm.Main.init({
   flags: {
+    basePath: new URL(".", document.currentScript.src).pathname,
     remotePlayServerUrl:
       "https://ultimate-tictactoe-server.osc-fr1.scalingo.io",
   },
