@@ -1,9 +1,7 @@
 module Cell exposing (Cell, drawCircle, drawCross, fromString, svgView)
 
-import Html exposing (Html, button, div, text)
 import Html.Events exposing (onClick)
 import Player exposing (..)
-import String
 import Svg exposing (..)
 import Svg.Attributes as SA exposing (..)
 
@@ -50,21 +48,24 @@ drawEmptyCell message maybeGhost =
     g [ SA.class "ghost" ] [ drawGhost maybeGhost, clickArea ]
 
 
-
 drawGhost maybePlayer =
     case maybePlayer of
         Nothing ->
             g [] []
+
         Just X ->
             g [] [ drawCross ]
+
         Just O ->
             g [] [ drawCircle ]
+
 
 drawFilledCell : Player -> Svg a
 drawFilledCell player =
     case player of
         X ->
             g [ SA.class "animated-cross" ] [ drawCross ]
+
         O ->
             g [ SA.class "animated-circle" ] [ drawCircle ]
 

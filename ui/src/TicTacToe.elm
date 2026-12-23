@@ -2,15 +2,10 @@ module TicTacToe exposing (Move, TicTacToeBoard, fromString, init, performMoveFo
 
 import Board exposing (Board)
 import Cell
-import Html exposing (Html, button, div, text)
-import Html.Attributes
-import Html.Events exposing (onClick)
 import List as L
 import Player exposing (..)
 import Sizes
-import String
 import Svg exposing (..)
-import Svg.Attributes exposing (..)
 import SvgUtils
 import TicTacToeBase
 import Tuple3 as T3
@@ -102,7 +97,7 @@ performMoveFor player ( x, y ) board =
 render : (Move -> msg) -> Maybe Player -> TicTacToeBoard -> Svg msg
 render f maybePlayer ttt =
     TicTacToeBase.svgView identity (svgViewCell maybePlayer) ttt
-        |> Svg.map  f
+        |> Svg.map f
 
 
 svgViewCell : Maybe Player -> Board.Coords -> Cell.Cell -> Svg Move

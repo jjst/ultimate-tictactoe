@@ -1,16 +1,10 @@
 module TicTacToeBase exposing (SvgViewCell, grid, gridStyle, init, strikeThrough, svgView)
 
 import Board exposing (..)
-import Cell
-import Html exposing (Html, button, div, text)
-import Html.Attributes
-import Html.Events exposing (onClick)
-import List as L
 import Player exposing (..)
 import Sizes
 import Svg exposing (..)
 import Svg.Attributes as SA exposing (..)
-import SvgUtils
 import Tuple3 as T3
 
 
@@ -75,7 +69,7 @@ svgView owner svgViewCell board =
 
         st =
             case ( winningRow owner board, winner owner board ) of
-                ( Just ( first, middle, last ), Just winner ) ->
+                ( Just ( first, _, last ), Just winner ) ->
                     case winner of
                         Left Player.O ->
                             [ strikeThrough "red" Sizes.cellSize first last ]

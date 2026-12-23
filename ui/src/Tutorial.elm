@@ -1,17 +1,27 @@
 module Tutorial exposing (..)
 
-import Html exposing (Html, button, div, input, node, p, text)
+import Html exposing (Html, button, div, p, text)
 import Html.Attributes as HA
 import Window
 
+
+
 -- model
 
-type Model = Model
 
-type Msg = Msg
+type Model
+    = Model
+
+
+type Msg
+    = Msg
+
 
 init : Model
-init = Model
+init =
+    Model
+
+
 
 -- update
 
@@ -21,7 +31,9 @@ update msg model =
     model
 
 
+
 -- view
+
 
 view : Model -> Html a
 view model =

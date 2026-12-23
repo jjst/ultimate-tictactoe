@@ -2,7 +2,6 @@ module AI exposing (..)
 
 import Board
 import Cell
-import Debug
 import Player exposing (..)
 import Random
 import Random.Extra
@@ -16,11 +15,17 @@ type Difficulty
     | Normal
     | Hard
 
+
+
 -- A scored move - the higher the score the most likely it is to win us the game
+
+
 type alias ScoredMove =
     { move : Move
     , score : Int
     }
+
+
 
 -- MODEL
 
@@ -30,15 +35,22 @@ nextMove f difficulty gameState =
     let
         randomNextMove =
             gameState
-                |> scoreMoves -- score each available move
-                |> degradeMoves difficulty -- degrade the moves according to difficulty level
-                |> Random.andThen pickMove -- pick one of the best scored moves
+                |> scoreMoves
+                -- score each available move
+                |> degradeMoves difficulty
+                -- degrade the moves according to difficulty level
+                |> Random.andThen pickMove
+
+        -- pick one of the best scored moves
     in
     Random.generate identity randomNextMove
         |> Cmd.map f
 
 
+
 -- Score all available moves given the current game state
+
+
 scoreMoves : GameState -> List ScoredMove
 scoreMoves gameState =
     let
@@ -53,14 +65,17 @@ scoreMoves gameState =
         -- Score the moves according to how good/bad they are using minimax
         scoredMoves =
             potentialMoves
-                |> List.map (\m -> { move = m, score = (minimaxScore m) } )
+                |> List.map (\m -> { move = m, score = minimaxScore m })
                 |> List.sortBy .score
                 |> List.reverse
-                |> Debug.log "available moves"
     in
     scoredMoves
 
+
+
 -- Degrade the quality of the move predictions according to the difficulty level
+
+
 degradeMoves : Difficulty -> List ScoredMove -> Random.Generator (List ScoredMove)
 degradeMoves difficulty scoredMoves =
     let
@@ -70,33 +85,35 @@ degradeMoves difficulty scoredMoves =
                 |> List.map .score
                 |> (\l -> Maybe.map2 (-) (List.maximum l) (List.minimum l))
                 |> Maybe.withDefault 0
-                |> Debug.log "delta"
 
         -- Determine max penalty according to difficulty
-        maxPenalty = 
-            Debug.log "difficulty" difficulty
+        maxPenalty =
+            difficulty
                 |> penaltyFactor
                 |> (*) (toFloat delta)
                 |> round
-                |> min maxScore -- don't make penalty greater than max possible score
-                |> Debug.log "max penalty"
+                |> min maxScore
+
+        -- don't make penalty greater than max possible score
         initialScores : Random.Generator (List ScoredMove)
         initialScores =
             Random.constant scoredMoves
-        randomPenalty = 
+
+        randomPenalty =
             Random.int 0 maxPenalty
+
         -- Generate random penalties for each move
         randomPenalties : Random.Generator (List Int)
         randomPenalties =
             Random.list (List.length scoredMoves) randomPenalty
-            |> Random.map (Debug.log "penalties")
+
         -- Apply the penalties
         degradedScores =
-            Random.map2 (List.map2 (\m penalty -> { m | score = m.score - penalty } )) initialScores randomPenalties
-            |> Random.map (List.sortBy .score >> List.reverse)
-            |> Random.map (Debug.log "degraded moves")
+            Random.map2 (List.map2 (\m penalty -> { m | score = m.score - penalty })) initialScores randomPenalties
+                |> Random.map (List.sortBy .score >> List.reverse)
     in
     degradedScores
+
 
 pickMove : List ScoredMove -> Random.Generator (Maybe Move)
 pickMove scoredMoves =
@@ -111,7 +128,6 @@ pickMove scoredMoves =
         bestMoves =
             bestScore
                 |> Maybe.map (\best -> List.filter (\move -> move.score == best) scoredMoves)
-                |> Debug.log "next best moves"
                 |> Maybe.map (List.map .move)
 
         -- Select a random move from the best moves, or no moves if we can't do anything
@@ -124,6 +140,7 @@ pickMove scoredMoves =
                     Random.Extra.sample moves
     in
     randomNextMove
+
 
 
 -- List all valid moves given current state of the game
@@ -305,7 +322,8 @@ scoreRow player row =
 score : Player -> TicTacToe.TicTacToeBoard -> Int
 score player ticTacToe =
     let
-        coeffs = coefficients
+        coeffs =
+            coefficients
     in
     case TicTacToe.winner ticTacToe of
         Just (Left p) ->
@@ -367,12 +385,15 @@ coefficients =
     , canPlaceFirstInRow = 1
     }
 
+
 penaltyFactor : Difficulty -> Float
 penaltyFactor difficulty =
-    case difficulty of 
+    case difficulty of
         Easy ->
             2.0
+
         Normal ->
             1.0
+
         Hard ->
             0.0

@@ -1,7 +1,6 @@
 module Board exposing (Board, Coords, OwnerFunction, Row, allRows, flatten, get, indexedMap, winner, winningRow)
 
 import List as L
-import Maybe exposing (andThen, withDefault)
 import Player exposing (..)
 import Tuple3 as T3 exposing (..)
 

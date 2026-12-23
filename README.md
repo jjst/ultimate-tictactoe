@@ -9,14 +9,13 @@ An implementation of [Ultimate Tic-tac-toe](https://mathwithbaddrawings.com/2013
 
 ## Run the UI
 
-Install Node.js 22, then run
+Install Node.js 24, then run
 
 ```sh
 git clone https://github.com/jjst/ultimate-tictactoe.git
 cd ultimate-tictactoe/ui
-npm install -g elm@0.19.1-6 elm-test@0.19.1-revision9
-elm-test
-elm make src/Main.elm --output=main.js
+npm ci
+npm run check
 npx serve@14.2.4 -s . -l tcp://127.0.0.1:8000
 ```
 
@@ -29,14 +28,14 @@ From the repository root, with JDK 21 and sbt installed, run
 
 ```sh
 cd server
-sbt test
+sbt check
 sbt run
 ```
 
 The server listens on port 8080 by default. Set `PORT` to change it.
 
 For local testing with the UI, temporarily set `remotePlayServerUrl` in
-`ui/index.html` to `http://127.0.0.1:8080` and reload the page. The old
+`ui/bootstrap.js` to `http://127.0.0.1:8080` and reload the page. The old
 Scalingo endpoint is offline. Server hosting is tracked in
 [#26](https://github.com/jjst/ultimate-tictactoe/issues/26).
 
@@ -46,3 +45,22 @@ Pull requests and pushes to `master` run the checks for each changed
 directory. After a successful UI build on `master`, the UI workflow uses
 the `GH_TOKEN` repository secret to publish the built files at the root of
 `gh-pages`. The server workflow runs the Scala tests.
+
+## Local quality checks
+
+| Directory | Check | Apply formatting |
+| --- | --- | --- |
+| `ui/` | `npm ci` then `npm run check` | `npm run format` |
+| `server/` | `sbt check` | `sbt fmt` |
+
+The UI checks formatting with elm-format and Prettier, runs elm-review,
+ESLint and Stylelint, then runs the tests and an optimized Elm build.
+Use `npm run lint` for static analysis alone. CI also runs
+`shellcheck ui/deploy.sh` (shown from the repository root).
+
+The server checks Scala and sbt files with Scalafmt, then compiles and
+tests with compiler linting and fatal warnings. Use `sbt clean check`
+for a full rebuild.
+
+Run `actionlint` from the repository root to check GitHub Actions workflows.
+CI runs actionlint 1.7.9 when a workflow changes.

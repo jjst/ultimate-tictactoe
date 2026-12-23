@@ -11,17 +11,13 @@ import GameServer
 import Html exposing (Html, button, div, input, node, p, text)
 import Html.Attributes as HA
 import Html.Events exposing (onClick)
-import Http
 import Player exposing (..)
 import Process
-import Random
 import Sizes
 import Svg exposing (svg)
 import Svg.Attributes as SA
 import SvgUtils
 import Task
-import TicTacToeBase
-import Tuple3 as T3
 import Tutorial
 import UltimateTicTacToe
 import Url
@@ -38,8 +34,8 @@ main =
         , view = view
         , update = update
         , subscriptions = subscriptions
-        , onUrlChange = ChangedUrl
-        , onUrlRequest = ClickedLink
+        , onUrlChange = always Ignored
+        , onUrlRequest = always Ignored
         }
 
 
@@ -50,10 +46,10 @@ main =
 type GameSettings
     = NotYetSelected
     | ViewingTutorial Tutorial.Model
-    | Error String
     | LocalVsAI SinglePlayerState
     | Local2Players
     | Remote2Players GameId.GameId Player.Player RemoteState
+
 
 type alias Config =
     { remotePlayServerUrl : String
@@ -84,6 +80,7 @@ type RemoteState
     | PlayerDisconnected
     | InProgress
 
+
 type RemoteJoinTry
     = FirstTry
     | SecondTry
@@ -91,8 +88,8 @@ type RemoteJoinTry
 
 type RemoteProblem
     = Expected String
-    | UnexpectedHttpError Http.Error
-    | UnexpectedOther String
+    | UnexpectedHttpError
+    | UnexpectedOther
 
 
 init : Config -> Url.Url -> Nav.Key -> ( Model, Cmd Msg )
@@ -106,17 +103,17 @@ init conf url key =
             , gameSettings = NotYetSelected
             , windowSize = { width = 0, height = 0 }
             }
-
     in
-        case route url of
-            Home ->
-                ( model
-                , getInitialWindowSize
-                )
+    case route url of
+        Home ->
+            ( model
+            , getInitialWindowSize
+            )
 
-            JoinRemoteGame gameId ->
-                joinRemoteGame gameId Player.O model
-                    |> Tuple.mapSecond (\msg -> Cmd.batch [getInitialWindowSize, msg])
+        JoinRemoteGame gameId ->
+            joinRemoteGame gameId Player.O model
+                |> Tuple.mapSecond (\msg -> Cmd.batch [ getInitialWindowSize, msg ])
+
 
 
 -- URL PARSING
@@ -148,11 +145,6 @@ type alias WindowSize =
     { width : Int, height : Int }
 
 
-type PlayerType
-    = CurrentPlayer
-    | OtherPlayer
-
-
 type Msg
     = PerformedMove Player UltimateTicTacToe.Move
     | WaitedForAI
@@ -161,14 +153,13 @@ type Msg
     | ChoseMainMenuOption MainMenuOption
     | ChoseDifficulty AI.Difficulty
     | RequestedMainMenu
-    | ClickedLink Browser.UrlRequest
-    | ChangedUrl Url.Url
     | Ignored
-    | InputMsg String
+
 
 type MainMenuOption
     = Play GameMode.Mode
     | WatchTutorial
+
 
 type RemoteMsg
     = RemoteGameIdCreated
@@ -186,6 +177,7 @@ update msg ({ config, gameState, gameSettings, windowSize } as model) =
                     ( model
                     , getAIMove difficulty gameState
                     )
+
                 _ ->
                     ( model
                     , Cmd.none
@@ -209,16 +201,17 @@ update msg ({ config, gameState, gameSettings, windowSize } as model) =
                     let
                         newState =
                             UltimateTicTacToe.performMove player move gameState
-
                     in
-                        if player == Player.X && (UltimateTicTacToe.winner newState.board == Nothing) then
-                            ( { model | gameState = newState, gameSettings = LocalVsAI (WaitingForAI difficulty) }
-                            , Process.sleep 1000.0 |> Task.perform (\_ -> WaitedForAI)
-                            )
-                        else
-                            ( { model | gameState = newState }
-                            , Cmd.none
-                            )
+                    if player == Player.X && (UltimateTicTacToe.winner newState.board == Nothing) then
+                        ( { model | gameState = newState, gameSettings = LocalVsAI (WaitingForAI difficulty) }
+                        , Process.sleep 1000.0 |> Task.perform (\_ -> WaitedForAI)
+                        )
+
+                    else
+                        ( { model | gameState = newState }
+                        , Cmd.none
+                        )
+
                 LocalVsAI (WaitingForAI difficulty) ->
                     let
                         newState =
@@ -254,7 +247,7 @@ update msg ({ config, gameState, gameSettings, windowSize } as model) =
             chooseGameMode gameMode model
 
         ChoseMainMenuOption WatchTutorial ->
-            ( { model | gameSettings = (ViewingTutorial Tutorial.init) }
+            ( { model | gameSettings = ViewingTutorial Tutorial.init }
             , Cmd.none
             )
 
@@ -286,27 +279,21 @@ handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
             , GameServer.generateGameId (\e -> RemoteGameMsg gameId player RemoteGameIdCreated)
             )
 
-        RemoteGameCreated (GameServer.UnexpectedError error) ->
-            Debug.log ("Oh no! We got an unexpected error trying to create a game @ " ++ config.remotePlayServerUrl) error
-                |> (\_ ->
-                        ( { model | gameSettings = Remote2Players gameId player (RemoteError (UnexpectedHttpError error)) }
-                        , Cmd.none
-                        )
-                   )
+        RemoteGameCreated (GameServer.UnexpectedError _) ->
+            ( { model | gameSettings = Remote2Players gameId player (RemoteError UnexpectedHttpError) }
+            , Cmd.none
+            )
 
-        RemoteGameJoined (GameServer.UnexpectedError error) ->
+        RemoteGameJoined (GameServer.UnexpectedError _) ->
             case gameSettings of
                 Remote2Players _ _ (Joining FirstTry) ->
                     -- Try to join as other player
-                    Debug.log ("Failed to join server, will retry as other player") error
-                        |> (\_ -> joinRemoteGame gameId (Player.opponent player) model)
+                    joinRemoteGame gameId (Player.opponent player) model
+
                 _ ->
-                    Debug.log ("Oh no! We got an unexpected error trying to join a game @ " ++ config.remotePlayServerUrl) model
-                        |> (\_ ->
-                                ( { model | gameSettings = Remote2Players gameId player (RemoteError (UnexpectedHttpError error)) }
-                                , Cmd.none
-                                )
-                           )
+                    ( { model | gameSettings = Remote2Players gameId player (RemoteError UnexpectedHttpError) }
+                    , Cmd.none
+                    )
 
         RemoteGameJoined GameServer.Success ->
             ( { model | gameSettings = Remote2Players gameId player WaitingForPlayers }
@@ -328,19 +315,16 @@ handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
             , Cmd.none
             )
 
-        RemoteGameReceivedEvent (GameServer.Error error) ->
+        RemoteGameReceivedEvent (GameServer.Error _) ->
             case gameSettings of
                 Remote2Players _ _ (Joining FirstTry) ->
                     -- Try to join as other player
-                    Debug.log ("Failed to join server, will retry as other player") error
-                        |> (\_ -> joinRemoteGame gameId (Player.opponent player) model)
+                    joinRemoteGame gameId (Player.opponent player) model
+
                 _ ->
-                    Debug.log ("Oh no! We got an unexpected error trying to join a game @ " ++ config.remotePlayServerUrl) model
-                        |> (\_ ->
-                            ( { model | gameSettings = Remote2Players gameId player (RemoteError (UnexpectedOther error)) }
-                            , Cmd.none
-                            )
-                           )
+                    ( { model | gameSettings = Remote2Players gameId player (RemoteError UnexpectedOther) }
+                    , Cmd.none
+                    )
 
         RemoteGameReceivedEvent (GameServer.PlayerJoined p) ->
             if p == player then
@@ -348,13 +332,14 @@ handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
                 ( { model | gameSettings = Remote2Players gameId player WaitingForPlayers }
                 , Nav.replaceUrl model.navigationKey (UrlBuilder.absolute [ gameId ] [])
                 )
+
             else
                 -- Our opponent joined the game, there's nothing to do, we wait for a game start message from the server
                 ( model
                 , Cmd.none
                 )
 
-        RemoteGameReceivedEvent (GameServer.PlayerLeft p) ->
+        RemoteGameReceivedEvent (GameServer.PlayerLeft _) ->
             -- Oh no, a player disconnected
             ( { model | gameSettings = Remote2Players gameId player PlayerDisconnected }
             , Cmd.none
@@ -370,13 +355,10 @@ handleRemoteMessage gameId player message ({ config, gameSettings } as model) =
             , Cmd.none
             )
 
-        RemoteGameReceivedEvent otherEvent ->
-            Debug.log "Received unprocessed game event" otherEvent
-                |> (\_ ->
-                        ( model
-                        , Cmd.none
-                        )
-                   )
+        RemoteGameReceivedEvent _ ->
+            ( model
+            , Cmd.none
+            )
 
 
 chooseGameMode : GameMode.Mode -> Model -> ( Model, Cmd Msg )
@@ -397,6 +379,7 @@ chooseGameMode mode model =
             , GameServer.generateGameId (\gameId -> RemoteGameMsg gameId Player.X RemoteGameIdCreated)
             )
 
+
 joinRemoteGame : GameId.GameId -> Player -> Model -> ( Model, Cmd Msg )
 joinRemoteGame gameId player model =
     let
@@ -404,12 +387,14 @@ joinRemoteGame gameId player model =
             case model.gameSettings of
                 Remote2Players _ _ (Joining FirstTry) ->
                     SecondTry
+
                 _ ->
                     FirstTry
     in
     ( { model | gameSettings = Remote2Players gameId player (Joining try) }
     , GameServer.joinGame (\e -> RemoteGameMsg gameId player (RemoteGameJoined e)) model.config.remotePlayServerUrl gameId player
     )
+
 
 chooseDifficulty : AI.Difficulty -> Model -> ( Model, Cmd Msg )
 chooseDifficulty difficulty model =
@@ -489,10 +474,14 @@ view ({ baseUrl, config, gameState, gameSettings, windowSize } as model) =
             , HA.style "width" (size ++ "px")
             , HA.style "height" (size ++ "px")
             ]
+
         elementsToDisplay =
             case gameSettings of
-                ViewingTutorial m -> [ Tutorial.view m ]
-                other -> viewMainElements model
+                ViewingTutorial m ->
+                    [ Tutorial.view m ]
+
+                _ ->
+                    viewMainElements model
 
         html =
             div mainDivStyles ([ css "style.css" ] ++ elementsToDisplay)
@@ -500,6 +489,7 @@ view ({ baseUrl, config, gameState, gameSettings, windowSize } as model) =
     { title = "Ultimate Tic-Tac-Toe"
     , body = [ html ]
     }
+
 
 viewMainElements : Model -> List (Html Msg)
 viewMainElements ({ baseUrl, config, gameState, gameSettings, windowSize } as model) =
@@ -518,14 +508,14 @@ viewMainElements ({ baseUrl, config, gameState, gameSettings, windowSize } as mo
                 ( LocalVsAI ChoosingDifficulty, _ ) ->
                     Just viewChooseDifficultyMenu
 
-                ( Remote2Players gameId _ (RemoteError error), _ ) ->
+                ( Remote2Players _ _ (RemoteError error), _ ) ->
                     Just (viewError error)
 
-                ( Remote2Players gameId player Creating, _ ) ->
-                    Just (viewCreatingGameMenu)
+                ( Remote2Players _ _ Creating, _ ) ->
+                    Just viewCreatingGameMenu
 
-                ( Remote2Players gameId player (Joining _), _ ) ->
-                    Just (viewCreatingGameMenu)
+                ( Remote2Players _ _ (Joining _), _ ) ->
+                    Just viewCreatingGameMenu
 
                 ( Remote2Players gameId player WaitingForPlayers, _ ) ->
                     let
@@ -544,15 +534,13 @@ viewMainElements ({ baseUrl, config, gameState, gameSettings, windowSize } as mo
                 ( _, Just winner ) ->
                     Just (viewMainMenu (Just winner))
 
-                ( _, _ ) ->
+                _ ->
                     Nothing
 
         elementsToDisplay =
             appendMaybe [ gameBoardView ] maybeMenu
     in
     elementsToDisplay
-
-
 
 
 viewError : RemoteProblem -> Html Msg
@@ -570,14 +558,14 @@ viewError error =
                     "Error communicating with the server, cannot play remotely :-("
 
         contents =
-                [ div [ HA.class "menu-item" ]
-                    [ p [] [ text errorMessage ]
-                    ]
-                , button [ HA.class "menu-item", onClick RequestedMainMenu ] [ text "Back to main menu" ]
+            [ div [ HA.class "menu-item" ]
+                [ p [] [ text errorMessage ]
                 ]
-
+            , button [ HA.class "menu-item", onClick RequestedMainMenu ] [ text "Back to main menu" ]
+            ]
     in
     Window.show title [] contents
+
 
 viewCreatingGameMenu : Html Msg
 viewCreatingGameMenu =
@@ -593,6 +581,7 @@ viewCreatingGameMenu =
             ]
     in
     Window.show title [] contents
+
 
 viewWaitingForPlayerMenu : Url.Url -> Player.Player -> Html Msg
 viewWaitingForPlayerMenu gameUrl player =
@@ -611,6 +600,7 @@ viewWaitingForPlayerMenu gameUrl player =
     in
     Window.show title [] contents
 
+
 viewPlayerDisconnectedMenu : Url.Url -> Player.Player -> Html Msg
 viewPlayerDisconnectedMenu gameUrl player =
     let
@@ -628,15 +618,15 @@ viewPlayerDisconnectedMenu gameUrl player =
     in
     Window.show title [] contents
 
+
 viewChooseDifficultyMenu : Html Msg
 viewChooseDifficultyMenu =
     let
         options =
-                [ button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Easy) ] [ text "Easy" ]
-                , button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Normal) ] [ text "Normal" ]
-                , button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Hard) ] [ text "Hard" ]
-                ]
-
+            [ button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Easy) ] [ text "Easy" ]
+            , button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Normal) ] [ text "Normal" ]
+            , button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Hard) ] [ text "Hard" ]
+            ]
     in
     Window.show "Choose difficulty:" [] options
 
@@ -659,12 +649,11 @@ viewMainMenu maybeWinner =
                     "O wins! Replay:"
 
         contents =
-                [
-                  -- button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ text "How to play" ]
-                  button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ text "1 Player vs AI" ]
-                , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal)) ] [ text "2 Players (local)" ]
-                , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersRemote)) ] [ text "2 Players (remote)" ]
-                ]
+            [ -- button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ text "How to play" ]
+              button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ text "1 Player vs AI" ]
+            , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal)) ] [ text "2 Players (local)" ]
+            , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersRemote)) ] [ text "2 Players (remote)" ]
+            ]
 
         containerClass =
             if maybeWinner == Nothing then
@@ -672,7 +661,6 @@ viewMainMenu maybeWinner =
 
             else
                 "window-fade-in delay"
-
     in
     Window.show title [ HA.class containerClass ] contents
 
@@ -694,7 +682,7 @@ viewGameState minSize gameSettings gameState =
                 LocalVsAI (WaitingForAI _) ->
                     "wait"
 
-                Remote2Players gameId player InProgress ->
+                Remote2Players _ player InProgress ->
                     if player == gameState.currentPlayer then
                         "auto"
 
@@ -714,10 +702,17 @@ viewGameState minSize gameSettings gameState =
 
         playingAs =
             case gameSettings of
-                LocalVsAI (Playing _) -> Just Player.X
-                Local2Players -> Just gameState.currentPlayer
-                Remote2Players _ player _ -> Just player
-                _ -> Nothing
+                LocalVsAI (Playing _) ->
+                    Just Player.X
+
+                Local2Players ->
+                    Just gameState.currentPlayer
+
+                Remote2Players _ player _ ->
+                    Just player
+
+                _ ->
+                    Nothing
 
         svgView =
             UltimateTicTacToe.svgView msgType playingAs gameState
@@ -727,7 +722,8 @@ viewGameState minSize gameSettings gameState =
         [ SA.viewBox ("0 0 " ++ size ++ " " ++ size)
         , SA.width (size ++ "px")
         , HA.style "cursor" cursorStyle
-        ] [ svgView ]
+        ]
+        [ svgView ]
 
 
 css : String -> Html a

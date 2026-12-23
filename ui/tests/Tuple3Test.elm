@@ -1,8 +1,8 @@
 module Tuple3Test exposing (tests)
 
-import Test exposing (..)
-import Expect exposing (..)
 import ElmTestBDDStyle exposing (..)
+import Expect exposing (..)
+import Test exposing (..)
 import Tuple3 exposing (..)
 
 

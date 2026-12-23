@@ -1,13 +1,12 @@
 module TicTacToeTest exposing (tests)
 
-import Test exposing (..)
-import Expect exposing (..)
+import Board
 import ElmTestBDDStyle exposing (..)
+import Expect exposing (..)
+import Player
+import Test exposing (..)
 import TicTacToe exposing (..)
 import Tuple3 exposing (..)
-import TicTacToe
-import Player
-import Board
 
 
 initialBoard =
@@ -25,11 +24,12 @@ tests =
             _ _ _
             """
           in
-            it "builds the default board from a string full of _'s" <|
-                expect
-                    (fromString str)
-                    to equal
-                    (Ok initialBoard)
+          it "builds the default board from a string full of _'s" <|
+            expect
+                (fromString str)
+                to
+                equal
+                (Ok initialBoard)
         , let
             str =
                 """
@@ -37,6 +37,7 @@ tests =
             x x x
             _ _ _
             """
+
             expectedBoard =
                 Board.indexedMap
                     (\( i, j ) cell ->
@@ -49,13 +50,15 @@ tests =
 
                             I3 ->
                                 Nothing
-                    ) initialBoard
+                    )
+                    initialBoard
           in
-            it "fills each cell according to their string symbol" <|
-                expect
-                    (fromString str)
-                    to equal
-                    (Ok expectedBoard)
+          it "fills each cell according to their string symbol" <|
+            expect
+                (fromString str)
+                to
+                equal
+                (Ok expectedBoard)
         , let
             str =
                 """
@@ -65,12 +68,13 @@ tests =
             _ _ _
             """
           in
-            it "fails to parse if there are to many rows" <|
-                expect
-                    (fromString str)
-                    to equal
-                <|
-                    (Err "Wrong number of rows")
+          it "fails to parse if there are to many rows" <|
+            expect
+                (fromString str)
+                to
+                equal
+            <|
+                Err "Wrong number of rows"
         , let
             str =
                 """
@@ -79,12 +83,13 @@ tests =
             x x x
             """
           in
-            it "fails to parse if there are to many cols" <|
-                expect
-                    (fromString str)
-                    to equal
-                <|
-                    (Err "Wrong number of items in row")
+          it "fails to parse if there are to many cols" <|
+            expect
+                (fromString str)
+                to
+                equal
+            <|
+                Err "Wrong number of items in row"
         , let
             str =
                 """
@@ -93,10 +98,11 @@ tests =
             x x x
             """
           in
-            it "fails to parse invalid chars" <|
-                expect
-                    (fromString str)
-                    to equal
-                <|
-                    (Err "Invalid character: j")
+          it "fails to parse invalid chars" <|
+            expect
+                (fromString str)
+                to
+                equal
+            <|
+                Err "Invalid character: j"
         ]

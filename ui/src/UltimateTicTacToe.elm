@@ -2,14 +2,10 @@ module UltimateTicTacToe exposing (GameState, Move, UltimateTicTacToeBoard, boar
 
 import Board exposing (..)
 import Cell
-import Html exposing (Html, button, div, text)
-import Html.Attributes
-import Html.Events exposing (onClick)
 import List as L
 import Player exposing (..)
 import Regex
 import Sizes
-import String
 import Svg exposing (..)
 import Svg.Attributes exposing (..)
 import SvgUtils
@@ -198,19 +194,28 @@ performMove player ({ boardCoords, cellCoords } as move) ({ board, currentPlayer
 
 -- VIEW
 
+
 svgView : (Move -> msg) -> Maybe Player -> GameState -> Svg msg
 svgView f playingAs ({ board, currentPlayer } as model) =
     let
         ghost =
             case playingAs of
-                Nothing -> Nothing
-                Just p -> if (currentPlayer == p) then (Just p) else Nothing
+                Nothing ->
+                    Nothing
+
+                Just p ->
+                    if currentPlayer == p then
+                        Just p
+
+                    else
+                        Nothing
+
         cells =
             g [] (flatten <| indexedMap (renderTicTacToeBoard f ghost model) board)
 
         st =
             case ( winningRow boardOwner board, winner board ) of
-                ( Just ( first, middle, last ), Just theWinner ) ->
+                ( Just ( first, _, last ), Just theWinner ) ->
                     case theWinner of
                         Left Player.O ->
                             [ strikeThrough "red" Sizes.cellSize first last ]
@@ -230,13 +235,16 @@ svgView f playingAs ({ board, currentPlayer } as model) =
 renderTicTacToeBoard : (Move -> msg) -> Maybe Player -> GameState -> Coords -> TicTacToeBoard -> Svg msg
 renderTicTacToeBoard f maybePlayingAs model (( i, j ) as coords) ticTacToeBoard =
     let
-        boardIsOutOfPlay = isOutOfPlay model coords ticTacToeBoard
+        boardIsOutOfPlay =
+            isOutOfPlay model coords ticTacToeBoard
 
         ghost =
             if boardIsOutOfPlay then
-               Nothing
+                Nothing
+
             else
-               maybePlayingAs
+                maybePlayingAs
+
         renderedBoard =
             TicTacToe.render (\cellCoords -> f { boardCoords = coords, cellCoords = cellCoords }) ghost ticTacToeBoard
 
@@ -246,10 +254,10 @@ renderTicTacToeBoard f maybePlayingAs model (( i, j ) as coords) ticTacToeBoard 
         winningMark =
             case boardWinner of
                 Just (Left Player.X) ->
-                    [ g [ class "animated-meta-cross"] [ Cell.drawCross |> SvgUtils.scale (toFloat Sizes.boardSize / 100.0) ] ]
+                    [ g [ class "animated-meta-cross" ] [ Cell.drawCross |> SvgUtils.scale (toFloat Sizes.boardSize / 100.0) ] ]
 
                 Just (Left Player.O) ->
-                    [ g [ class "animated-meta-circle"] [ Cell.drawCircle |> SvgUtils.scale (toFloat Sizes.boardSize / 100.0) ] ]
+                    [ g [ class "animated-meta-circle" ] [ Cell.drawCircle |> SvgUtils.scale (toFloat Sizes.boardSize / 100.0) ] ]
 
                 _ ->
                     []

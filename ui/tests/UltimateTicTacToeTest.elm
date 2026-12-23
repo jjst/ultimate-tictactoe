@@ -1,15 +1,13 @@
 module UltimateTicTacToeTest exposing (tests)
 
-import Test exposing (..)
-import Expect exposing (..)
-import ElmTestBDDStyle exposing (..)
-import Debug
-import UltimateTicTacToe exposing (..)
 import Board
-import Tuple3 exposing (..)
-import TicTacToe
-import Cell as C
+import ElmTestBDDStyle exposing (..)
+import Expect exposing (..)
 import Player
+import Test exposing (..)
+import TicTacToe
+import Tuple3 exposing (..)
+import UltimateTicTacToe exposing (..)
 
 
 orCrash : Result String a -> a
@@ -33,7 +31,8 @@ tests =
         [ it "toggles the current player" <|
             expect
                 (performMove Player.X { boardCoords = ( I1, I1 ), cellCoords = ( I1, I1 ) } initialBoard).currentPlayer
-                to equal
+                to
+                equal
                 Player.O
         , let
             str =
@@ -51,11 +50,12 @@ tests =
              _ _ _ | _ _ _ | _ _ _
             """
           in
-            it "should construct a default board model" <|
-                expect
-                    (fromString Player.X Nothing str)
-                    to equal
-                    (Ok initialBoard)
+          it "should construct a default board model" <|
+            expect
+                (fromString Player.X Nothing str)
+                to
+                equal
+                (Ok initialBoard)
         , let
             str =
                 """
@@ -81,23 +81,25 @@ tests =
             """
                     |> orCrash
           in
-            it "should contain the expected subboard" <|
-                expect
-                    (fromString Player.X Nothing str)
-                    to equal
-                    (Ok
-                        { initialBoard
-                            | board =
-                                Board.indexedMap
-                                    (\coords s ->
-                                        if coords == ( I2, I3 ) then
-                                            subBoard
-                                        else
-                                            s
-                                    )
-                                    initialBoard.board
-                        }
-                    )
+          it "should contain the expected subboard" <|
+            expect
+                (fromString Player.X Nothing str)
+                to
+                equal
+                (Ok
+                    { initialBoard
+                        | board =
+                            Board.indexedMap
+                                (\coords s ->
+                                    if coords == ( I2, I3 ) then
+                                        subBoard
+
+                                    else
+                                        s
+                                )
+                                initialBoard.board
+                    }
+                )
         , let
             currentBoard =
                 fromString Player.O
@@ -117,32 +119,16 @@ tests =
             """
                     |> orCrash
 
-            expectedBoard =
-                fromString Player.X
-                    Nothing
-                    """
-             _ _ _ | _ _ _ | _ _ _
-             _ _ _ | _ _ _ | _ _ _
-             _ _ _ | _ _ _ | _ _ _
-            -------+-------+-------
-             _ _ _ | _ _ _ | _ _ _
-             _ _ _ | o o o | _ _ _
-             _ _ _ | _ _ _ | _ _ _
-            -------+-------+-------
-             _ _ _ | _ _ _ | _ _ _
-             _ _ _ | _ _ _ | _ _ _
-             _ _ _ | _ _ _ | _ _ _
-            """
-                    |> orCrash
-
-            move = { boardCoords = ( I2, I2 ), cellCoords = ( I2, I2 ) }
+            move =
+                { boardCoords = ( I2, I2 ), cellCoords = ( I2, I2 ) }
 
             nextBoardCoords =
                 (performMove Player.O move currentBoard).currentBoardCoords
           in
-            it "should send the opposite player to another board if the current one has been won" <|
-                expect
-                    nextBoardCoords
-                    to equal
-                    Nothing
+          it "should send the opposite player to another board if the current one has been won" <|
+            expect
+                nextBoardCoords
+                to
+                equal
+                Nothing
         ]

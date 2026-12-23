@@ -1,6 +1,5 @@
 module SvgUtils exposing (applyTransform, scale, translate)
 
-import String
 import Svg exposing (..)
 import Svg.Attributes exposing (..)
 

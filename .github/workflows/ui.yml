@@ -21,10 +21,12 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: 22
-      - run: npm install -g elm@0.19.1-6 elm-test@0.19.1-revision9
-      - run: elm-test
-      - run: elm make src/Main.elm --output=main.js
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+      - run: shellcheck deploy.sh
+      - run: npm run check
       - name: Publish to GitHub Pages
         if: github.event_name == 'push'
         env:

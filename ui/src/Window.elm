@@ -1,6 +1,6 @@
 module Window exposing (show)
 
-import Html exposing (Html, Attribute)
+import Html exposing (Attribute, Html)
 import Html.Attributes as HA
 
 
