@@ -172,8 +172,16 @@ remoteOption =
 finishedRemoteGame : Game
 finishedRemoteGame =
     remoteMoves
-        |> List.foldl fromServer (start "?game=ABCD" |> fromServer "J O" |> fromServer "S")
+        |> List.foldl fromServer startedRemoteGame
         |> ProgramTest.ensureViewHas [ text "O wins! Replay:" ]
+
+
+startedRemoteGame : Game
+startedRemoteGame =
+    start "?game=ABCD"
+        |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD O" ])
+        |> fromServer "J O"
+        |> fromServer "S"
 
 
 expectDisconnected : Game -> Expect.Expectation
@@ -349,6 +357,52 @@ tests =
                 \_ ->
                     finishedRemoteGame
                         |> fromServer "L X"
+                        |> ProgramTest.expectViewHas [ text "O wins! Replay:" ]
+            , test "joins again when the connection is lost, keeping the game" <|
+                \_ ->
+                    startedRemoteGame
+                        |> fromServer "M X 1 1 1 1"
+                        |> fromServer "E connection closed"
+                        |> ProgramTest.ensureViewHas [ text "Reconnecting..." ]
+                        |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD O" ])
+                        |> fromServer "J O"
+                        |> fromServer "M X 1 1 1 1"
+                        |> fromServer "M O 1 1 1 2"
+                        |> fromServer "S"
+                        |> ensureTurn "X"
+                        |> emptyCells 79
+            , test "keeps trying to join again for a while" <|
+                \_ ->
+                    startedRemoteGame
+                        |> fromServer "E connection closed"
+                        |> fromServer "E connection closed"
+                        |> ProgramTest.advanceTime 3000
+                        |> fromServer "E connection closed"
+                        |> ProgramTest.advanceTime 3000
+                        |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD O", "ABCD O", "ABCD O" ])
+                        |> fromServer "J O"
+                        |> fromServer "S"
+                        |> ensureTurn "X"
+                        |> ProgramTest.done
+            , test "gives up if it cannot join again" <|
+                \_ ->
+                    List.repeat 10 (fromServer "E connection closed" >> ProgramTest.advanceTime 3000)
+                        |> List.foldl (<|) (startedRemoteGame |> fromServer "E connection closed")
+                        |> ProgramTest.ensureViewHas [ text "Reconnecting..." ]
+                        |> fromServer "E connection closed"
+                        |> ProgramTest.expectViewHas [ text "cannot play remotely" ]
+            , test "stops trying to join again when cancelled" <|
+                \_ ->
+                    startedRemoteGame
+                        |> fromServer "E connection closed"
+                        |> fromServer "E connection closed"
+                        |> ProgramTest.clickButton "Cancel"
+                        |> ProgramTest.advanceTime 3000
+                        |> ProgramTest.expectOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD O" ])
+            , test "keeps showing the result when the connection is lost" <|
+                \_ ->
+                    finishedRemoteGame
+                        |> fromServer "E connection closed"
                         |> ProgramTest.expectViewHas [ text "O wins! Replay:" ]
             , test "an invitation link joins as O, then as X if O is taken" <|
                 \_ ->
