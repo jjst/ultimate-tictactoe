@@ -199,6 +199,19 @@ fromServer message =
     ProgramTest.simulateIncomingPort "gameMessageReceiver" (Encode.string message)
 
 
+{-| Check how many small boards are in play, and won by X, in the tutorial's picture.
+-}
+ensurePicture : { inPlay : Int, wonByX : Int } -> Game -> Game
+ensurePicture { inPlay, wonByX } =
+    ProgramTest.ensureView
+        (Query.find [ class "tutorial-board" ]
+            >> Expect.all
+                [ Query.findAll [ class "active-board" ] >> Query.count (Expect.equal inPlay)
+                , Query.findAll [ class "animated-meta-cross" ] >> Query.count (Expect.equal wonByX)
+                ]
+        )
+
+
 tests : Test
 tests =
     describe "The app"
@@ -251,6 +264,28 @@ tests =
                         |> ProgramTest.ensureViewHas [ text "wins! Replay:" ]
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> emptyCells 81
+            ]
+        , describe "The tutorial"
+            [ test "explains the rules page by page, then returns to the menu" <|
+                \_ ->
+                    start ""
+                        |> ProgramTest.clickButton "How to play"
+                        |> ensurePicture { inPlay = 0, wonByX = 3 }
+                        |> ProgramTest.clickButton "Next"
+                        |> ensurePicture { inPlay = 1, wonByX = 0 }
+                        |> ProgramTest.clickButton "Next"
+                        |> ensurePicture { inPlay = 8, wonByX = 1 }
+                        |> ProgramTest.clickButton "Got it!"
+                        |> ProgramTest.expectViewHas [ text "1 Player vs AI" ]
+            , test "can go back to the previous page, and to the menu" <|
+                \_ ->
+                    start ""
+                        |> ProgramTest.clickButton "How to play"
+                        |> ProgramTest.clickButton "Next"
+                        |> ProgramTest.clickButton "Back"
+                        |> ProgramTest.ensureViewHas [ text "The goal" ]
+                        |> ProgramTest.clickButton "Main menu"
+                        |> ProgramTest.expectViewHas [ text "1 Player vs AI" ]
             ]
         , describe "The remote option"
             [ test "is hidden, and nothing is contacted, without a server" <|

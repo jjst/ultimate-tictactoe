@@ -115,6 +115,59 @@ button.menu-item:active {
   filter: brightness(0.9);
 }
 
+/* Leave room for the text and buttons, even on small screens. */
+.tutorial-board svg {
+  display: block;
+  width: min(100%, 46vh);
+  margin: auto;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.tutorial-highlight {
+  fill: none;
+  stroke: #e37625;
+  stroke-width: 10;
+}
+
+/* As tall as the longest page, so that the buttons stay in place. */
+.tutorial-text {
+  min-height: 7.6em;
+  text-transform: none;
+}
+
+.tutorial-text p {
+  margin: 0 0 0.6em;
+}
+
+/* The main button comes first for the keyboard, but sits on the right. */
+.tutorial-buttons {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 10px;
+}
+
+/* Phones held sideways: put the text beside the picture. */
+@media (height < 30rem) and (width >= 34rem) {
+  .tutorial #window {
+    width: min(100%, 44rem);
+    grid-template: auto 1fr auto / auto minmax(0, 1fr);
+    column-gap: 24px;
+  }
+
+  .tutorial-board {
+    grid-row: 1 / -1;
+  }
+
+  .tutorial-board svg {
+    width: min(42vw, 70vh);
+  }
+
+  .tutorial .windowtitle {
+    grid-column: 2;
+  }
+}
+
 @keyframes blink-anim {
   0% {
     opacity: 0;
