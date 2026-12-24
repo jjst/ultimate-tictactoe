@@ -71,7 +71,7 @@ class GameRoutesSpec extends AnyWordSpec with Matchers with Eventually {
     }
 
     "create games with a known time limit only (PUT /games/:game-id?clock=)" in
-      List(uri"/games/new?clock=bullet" -> Created, uri"/games/new?clock=1" -> BadRequest).foreach {
+      List(uri"/games/new?clock=2-1" -> Created, uri"/games/new?clock=1" -> BadRequest).foreach {
         case (uri, status) =>
           val response = gameRoutes
             .flatMap(_.routes.orNotFound.run(Request[IO](method = Method.PUT, uri = uri)))

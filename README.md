@@ -23,9 +23,10 @@ Open http://127.0.0.1:8000 for single-player or local multiplayer.
 
 ### Time limits
 
-Choose **Blitz** (5 minutes) or **Bullet** (1 minute) in the main menu to
-play with chess clocks. Each player has that time for all their moves in a
-round and loses when it runs out. Clocks start after the first move.
+Choose **Bullet** (1 minute) or **Blitz** (5 minutes) in the main menu to
+play with chess clocks, then adjust the minutes each player has for the round
+and the seconds they get back after each move. A player who runs out of time
+loses. Clocks start after the first move, which earns no extra time.
 The choice applies to local, AI and online games. In an online game, the player
 who creates it chooses.
 
@@ -70,8 +71,9 @@ the round ended. The existing `S` message still means both players are present.
 
 ### Online time limits
 
-`PUT /games/<id>?clock=blitz` or `?clock=bullet` creates a game with a
-time limit. The server keeps the time, so a client cannot give itself more.
+`PUT /games/<id>?clock=<minutes>-<seconds>` creates a game with a time limit:
+1 to 60 minutes per player, and 0 to 60 seconds added after each move. The
+server keeps the time, so a client cannot give itself more.
 
 | Direction | Message | Meaning |
 | --- | --- | --- |

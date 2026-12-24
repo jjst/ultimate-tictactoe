@@ -847,6 +847,7 @@ button.menu-item:active {
 }
 
 .pace {
+  min-height: 44px;
   padding: 6px 2px;
   font: inherit;
   font-weight: 700;
@@ -859,10 +860,39 @@ button.menu-item:active {
   touch-action: manipulation;
 }
 
-.pace small {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 500;
+.pace-settings {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 6px;
+}
+
+.pace-settings label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8rem;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+/* At least 16px, or iPhones zoom in on the menu. */
+.pace-settings select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  color: inherit;
+  background: white;
+  border: 1px solid #8591aa;
+  border-radius: 8px;
+}
+
+.pace-settings select:focus-visible {
+  outline: 3px solid #e37625;
+  outline-offset: 1px;
 }
 
 .pace[aria-pressed="true"] {

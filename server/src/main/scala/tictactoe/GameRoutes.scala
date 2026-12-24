@@ -32,9 +32,9 @@ class GameRoutes[F[_]: Async](
         Ok()
 
       case request @ PUT -> Root / "games" / gameId :? PaceParam(pace) if isValidGameId(gameId) =>
-        val timePerPlayer = pace.flatMap(ChessClock.paces.get)
-        if (pace.nonEmpty && timePerPlayer.isEmpty) BadRequest()
-        else createGame(request, gameId, timePerPlayer)
+        val timeLimit = pace.flatMap(TimeLimit.parse)
+        if (pace.nonEmpty && timeLimit.isEmpty) BadRequest()
+        else createGame(request, gameId, timeLimit)
       // Bind a WebSocket connection for a user
       case request @ GET -> Root / "games" / gameId / "ws" / p =>
         parsePlayer(p) match {
@@ -56,12 +56,12 @@ class GameRoutes[F[_]: Async](
   private def createGame(
       request: Request[F],
       gameId: GameId,
-      timePerPlayer: Option[FiniteDuration]
+      timeLimit: Option[TimeLimit]
   ): F[Response[F]] =
     limits
       .allowNewGame(limits.visitor(request))
       .ifM(
-        games.createGame(gameId, timePerPlayer).flatMap {
+        games.createGame(gameId, timeLimit).flatMap {
           case Right(_)            => Created()
           case Left(AlreadyExists) => Conflict()
           case Left(TooManyGames)  => ServiceUnavailable()

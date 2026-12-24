@@ -78,7 +78,7 @@ object Models {
 
     def play(move: Move): Game = {
       val next = if (activePlayer == Player.X) Player.O else Player.X
-      val played = copy(activePlayer = next, moves = move :: moves)
+      val played = copy(activePlayer = next, moves = move :: moves, clock = clock.map(_.addIncrement))
       played.board.outcome match {
         case Some(Board.Won(Player.X)) => played.copy(xWins = xWins + 1)
         case Some(Board.Won(Player.O)) => played.copy(oWins = oWins + 1)
@@ -229,13 +229,13 @@ case class GameServerState(games: Map[GameId, Game]) extends LazyLogging {
       gameId: GameId,
       now: FiniteDuration,
       maxGames: Int,
-      timePerPlayer: Option[FiniteDuration] = None
+      timeLimit: Option[TimeLimit] = None
   ): GameUpdate[CreateError] =
     this.games.get(gameId) match {
       case Some(_)                        => Left(AlreadyExists)
       case None if games.size >= maxGames => Left(TooManyGames)
       case None =>
-        val game = Game.create(timePerPlayer.map(ChessClock(_))).copy(lastLeft = now)
+        val game = Game.create(timeLimit.map(ChessClock(_))).copy(lastLeft = now)
         Right(GameServerState(this.games.updated(gameId, game)))
     }
 

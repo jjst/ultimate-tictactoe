@@ -18,7 +18,7 @@ import GameResult
 import GameServer
 import Html exposing (Html, button, div, p, text)
 import Html.Attributes as HA
-import Html.Events exposing (onClick)
+import Html.Events exposing (onClick, onInput)
 import Icon
 import Invitation
 import Player exposing (..)
@@ -1207,26 +1207,60 @@ viewMainMenu { serverCheck, pace } =
 
 
 viewPaces : Clock.Pace -> Html Msg
-viewPaces chosen =
+viewPaces pace =
     let
-        option pace name detail =
+        isBlitz =
+            case pace of
+                Clock.Limited { minutes } ->
+                    minutes >= 3
+
+                Clock.Unlimited ->
+                    False
+
+        option name choice isChosen =
             button
                 [ HA.class "pace"
                 , HA.attribute "aria-pressed"
-                    (if pace == chosen then
+                    (if isChosen then
                         "true"
 
                      else
                         "false"
                     )
-                , onClick (ChosePace pace)
+                , onClick (ChosePace choice)
                 ]
-                [ text name, Html.small [] [ text detail ] ]
+                [ text name ]
     in
-    div [ HA.class "paces", HA.attribute "role" "group", HA.attribute "aria-label" "Time per player" ]
-        [ option Clock.Unlimited "No clock" "Take your time"
-        , option Clock.Blitz "Blitz" "5 min each"
-        , option Clock.Bullet "Bullet" "1 min each"
+    div [ HA.class "paces", HA.attribute "role" "group", HA.attribute "aria-label" "Time limit" ]
+        ([ option "No clock" Clock.Unlimited (pace == Clock.Unlimited)
+         , option "Bullet" Clock.bullet (pace /= Clock.Unlimited && not isBlitz)
+         , option "Blitz" Clock.blitz isBlitz
+         ]
+            ++ (case pace of
+                    Clock.Unlimited ->
+                        []
+
+                    Clock.Limited limit ->
+                        [ div [ HA.class "pace-settings" ]
+                            [ viewSetting "Minutes each" [ 1, 2, 3, 5, 10, 15 ] limit.minutes (\minutes -> { limit | minutes = minutes })
+                            , viewSetting "Seconds per move" [ 0, 1, 2, 3, 5, 10 ] limit.increment (\increment -> { limit | increment = increment })
+                            ]
+                        ]
+               )
+        )
+
+
+viewSetting : String -> List Int -> Int -> (Int -> { minutes : Int, increment : Int }) -> Html Msg
+viewSetting label values current toLimit =
+    let
+        option value =
+            Html.option [ HA.value (String.fromInt value), HA.selected (value == current) ] [ text (String.fromInt value) ]
+    in
+    Html.label []
+        [ text label
+        , Html.select
+            [ onInput (String.toInt >> Maybe.withDefault current >> toLimit >> Clock.Limited >> ChosePace) ]
+            (List.map option values)
         ]
 
 
