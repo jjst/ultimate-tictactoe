@@ -47,5 +47,9 @@ Check both projects when changing the shared WebSocket text protocol.
 The UI and server workflows in `.github/workflows/` run independently.
 On pushes to `master`, the UI workflow publishes the tested static files
 directly to GitHub Pages using an artifact and OIDC. Configure the custom
-domain in Settings → Pages. The server runs on
-Cloud Run and is deployed by hand: see "Deploy to Cloud Run" in `README.md`.
+domain in Settings → Pages. The Server workflow deploys to Cloud Run after
+`sbt check` passes on pushes to `master` affecting `server/` or the workflow.
+Each deployment ends active games. Keep the deploy job serialized and
+verify `/health` after rollout. Only that job gets an OIDC token. Keep
+the runtime account role-free and the workflow path in sync with the
+Google provider condition in `server/setup-deploy.sh`. For setup, see "Deploy to Cloud Run" in `README.md`.

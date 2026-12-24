@@ -26,3 +26,44 @@ jobs:
           cache: sbt
       - uses: sbt/setup-sbt@v1
       - run: sbt check
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'jjst/ultimate-tictactoe'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: server-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      SERVICE: ultimate-tictactoe-server
+      REGION: europe-west1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ env.PROJECT }}
+          workload_identity_provider: projects/444118021172/locations/global/workloadIdentityPools/tictactoe-actions/providers/github
+          service_account: tictactoe-deployer@${{ env.PROJECT }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Deploy server
+        run: |
+          gcloud run deploy "$SERVICE" --quiet --project "$PROJECT" \
+            --source server --region "$REGION" \
+            --min-instances 0 --max-instances 1 --concurrency 500 \
+            --cpu 1 --memory 512Mi --timeout 3600 \
+            --set-env-vars TRUSTED_PROXIES=1 \
+            --service-account "$SERVICE@$PROJECT.iam.gserviceaccount.com" \
+            --build-service-account "projects/$PROJECT/serviceAccounts/tictactoe-builder@$PROJECT.iam.gserviceaccount.com"
+      - name: Check server health
+        run: |
+          url=$(gcloud run services describe "$SERVICE" --project "$PROJECT" \
+            --region "$REGION" --format='value(status.url)')
+          status=$(curl --fail --silent --show-error --retry 5 --max-time 15 \
+            --output /dev/null --write-out '%{http_code}' "$url/health")
+          test "$status" = 200
