@@ -511,7 +511,7 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
                         model.departures + 1
                 in
                 ( { model | gameSettings = Remote2Players gameId player OpponentAway, departures = departure }
-                , Effect.Sleep 20000 (RemoteGameMsg gameId player (WaitedForOpponent departure))
+                , Effect.Sleep 30000 (RemoteGameMsg gameId player (WaitedForOpponent departure))
                 )
 
         WaitedForOpponent departure ->
