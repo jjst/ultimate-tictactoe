@@ -394,6 +394,12 @@ button.menu-item:active {
   animation-fill-mode: both;
 }
 
+/* Drawn as if their animation had already ended. */
+.settled,
+.settled-marks * {
+  animation-delay: -1s !important;
+}
+
 @keyframes window-fade-in {
   from {
     opacity: 0;

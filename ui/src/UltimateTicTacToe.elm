@@ -1,4 +1,4 @@
-module UltimateTicTacToe exposing (GameState, Move, UltimateTicTacToeBoard, boardOwner, fromString, init, isValidMove, moveIsInCurrentBoard, performMove, performMoveFor, renderTicTacToeBoard, svgView, transpose, winner)
+module UltimateTicTacToe exposing (GameState, Move, UltimateTicTacToeBoard, boardOwner, fromString, init, isValidMove, moveIsInCurrentBoard, performMove, performMoveFor, renderTicTacToeBoard, svgView, svgViewAfter, transpose, winner)
 
 import Board exposing (..)
 import Cell
@@ -209,7 +209,20 @@ performMove player ({ boardCoords, cellCoords } as move) ({ board, currentPlayer
 does not show whose turn it is.
 -}
 svgView : (Move -> msg) -> Maybe Player -> GameState -> Svg msg
-svgView f playingAs ({ board, currentPlayer } as model) =
+svgView =
+    viewSince Nothing
+
+
+{-| A board nobody can play on, drawn for the first time. Only what changed since the
+given earlier state is animated, as if that one had been on screen.
+-}
+svgViewAfter : GameState -> (Move -> msg) -> GameState -> Svg msg
+svgViewAfter previous f =
+    viewSince (Just previous) f Nothing
+
+
+viewSince : Maybe GameState -> (Move -> msg) -> Maybe Player -> GameState -> Svg msg
+viewSince previous f playingAs ({ board, currentPlayer } as model) =
     let
         ghost =
             case playingAs of
@@ -224,7 +237,7 @@ svgView f playingAs ({ board, currentPlayer } as model) =
                         Nothing
 
         cells =
-            g [] (flatten <| indexedMap (renderTicTacToeBoard f ghost playingAs model) board)
+            g [] (flatten <| indexedMap (renderTicTacToeBoard previous f ghost playingAs model) board)
 
         st =
             case ( winningRow boardOwner board, winner board ) of
@@ -245,8 +258,8 @@ svgView f playingAs ({ board, currentPlayer } as model) =
     g [] ([ cells, grid Sizes.cellSize ] ++ st)
 
 
-renderTicTacToeBoard : (Move -> msg) -> Maybe Player -> Maybe Player -> GameState -> Coords -> TicTacToeBoard -> Svg msg
-renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToeBoard =
+renderTicTacToeBoard : Maybe GameState -> (Move -> msg) -> Maybe Player -> Maybe Player -> GameState -> Coords -> TicTacToeBoard -> Svg msg
+renderTicTacToeBoard previous f maybeGhost playingAs model (( i, j ) as coords) ticTacToeBoard =
     let
         boardIsOutOfPlay =
             isOutOfPlay model coords ticTacToeBoard
@@ -258,6 +271,22 @@ renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToe
             else
                 maybeGhost
 
+        previousBoard =
+            previous |> Maybe.map (.board >> get coords)
+
+        wasAlreadyWon =
+            (previousBoard |> Maybe.andThen TicTacToe.winner) /= Nothing
+
+        wasAlreadyOutOfPlay =
+            Maybe.map2 (\state -> isOutOfPlay state coords) previous previousBoard
+
+        addIf condition name =
+            if condition then
+                " " ++ name
+
+            else
+                ""
+
         target =
             if boardIsOutOfPlay || playingAs == Nothing then
                 Nothing
@@ -266,7 +295,7 @@ renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToe
                 Just model.currentPlayer
 
         renderedBoard =
-            TicTacToe.render (\cellCoords -> f { boardCoords = coords, cellCoords = cellCoords }) ghost ticTacToeBoard
+            TicTacToe.render previousBoard (\cellCoords -> f { boardCoords = coords, cellCoords = cellCoords }) ghost ticTacToeBoard
 
         boardWinner =
             TicTacToe.winner ticTacToeBoard
@@ -274,10 +303,10 @@ renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToe
         winningMark =
             case boardWinner of
                 Just (Left Player.X) ->
-                    [ g [ class "animated-meta-cross" ] [ Cell.drawCross |> SvgUtils.scale (toFloat Sizes.boardSize / 100.0) ] ]
+                    [ g [ class ("animated-meta-cross" ++ addIf wasAlreadyWon "settled") ] [ Cell.drawCross |> SvgUtils.scale (toFloat Sizes.boardSize / 100.0) ] ]
 
                 Just (Left Player.O) ->
-                    [ g [ class "animated-meta-circle" ] [ Cell.drawCircle |> SvgUtils.scale (toFloat Sizes.boardSize / 100.0) ] ]
+                    [ g [ class ("animated-meta-circle" ++ addIf wasAlreadyWon "settled") ] [ Cell.drawCircle |> SvgUtils.scale (toFloat Sizes.boardSize / 100.0) ] ]
 
                 _ ->
                     []
@@ -289,8 +318,13 @@ renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToe
             else
                 "active-board"
 
+        classes =
+            boardClass
+                ++ addIf (wasAlreadyOutOfPlay == Just boardIsOutOfPlay) "settled"
+                ++ addIf wasAlreadyWon "settled-marks"
+
         group =
-            g [] ([ viewTarget target, g [ class boardClass ] [ renderedBoard ] ] ++ winningMark)
+            g [] ([ viewTarget target, g [ class classes ] [ renderedBoard ] ] ++ winningMark)
     in
     group
         |> SvgUtils.scale (1.0 / 3.0)

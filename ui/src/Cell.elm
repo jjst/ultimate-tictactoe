@@ -26,14 +26,16 @@ fromString s =
             Err <| "Invalid character: " ++ other
 
 
-svgView : Maybe Player -> Cell -> msg -> Svg msg
-svgView maybePlayer cell message =
+{-| A settled mark is drawn without its animation.
+-}
+svgView : { settled : Bool } -> Maybe Player -> Cell -> msg -> Svg msg
+svgView { settled } maybePlayer cell message =
     case cell of
         Nothing ->
             drawEmptyCell message maybePlayer
 
         Just player ->
-            drawFilledCell player
+            drawFilledCell settled player
 
 
 drawEmptyCell : msg -> Maybe Player -> Svg msg
@@ -60,14 +62,22 @@ drawGhost maybePlayer =
             g [] [ drawCircle ]
 
 
-drawFilledCell : Player -> Svg a
-drawFilledCell player =
+drawFilledCell : Bool -> Player -> Svg a
+drawFilledCell settled player =
+    let
+        classes name =
+            if settled then
+                name ++ " settled-marks"
+
+            else
+                name
+    in
     case player of
         X ->
-            g [ SA.class "animated-cross" ] [ drawCross ]
+            g [ SA.class (classes "animated-cross") ] [ drawCross ]
 
         O ->
-            g [ SA.class "animated-circle" ] [ drawCircle ]
+            g [ SA.class (classes "animated-circle") ] [ drawCircle ]
 
 
 drawCircle : Svg a

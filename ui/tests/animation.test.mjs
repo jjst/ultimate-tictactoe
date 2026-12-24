@@ -89,6 +89,35 @@ test("only new marks are drawn, with two players on one screen", async (t) => {
   await playWholeGame(window);
 });
 
+test("only the last move of each tutorial page is animated", async (t) => {
+  const window = start(t);
+  await choose(window, "How to play");
+  const pages = [
+    // The last move wins a small board and the game
+    { marks: 1, wonBoards: 1, strokes: 2, fadingBoards: 1 },
+    { marks: 1, wonBoards: 0, strokes: 0, fadingBoards: 8 },
+    { marks: 1, wonBoards: 0, strokes: 0, fadingBoards: 7 },
+  ];
+  for (const [index, expected] of pages.entries()) {
+    if (index > 0) await choose(window, "Next");
+    const picture = window.document.querySelector(".tutorial-board");
+    const count = (selector) =>
+      [...picture.querySelectorAll(selector)].filter(
+        (element) =>
+          !element.matches(".settled, .settled-marks, .settled-marks *"),
+      ).length;
+    assert.deepEqual(
+      {
+        marks: count(".animated-cross, .animated-circle"),
+        wonBoards: count(".animated-meta-cross, .animated-meta-circle"),
+        strokes: count(".animated-stroke"),
+        fadingBoards: count(".active-board, .inactive-board"),
+      },
+      expected,
+    );
+  }
+});
+
 test("only new marks are drawn, against the AI", async (t) => {
   const window = start(t);
   await choose(window, "1 Player vs AI");

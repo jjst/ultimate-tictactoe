@@ -176,7 +176,7 @@ view { toMsg, onClose } model =
     in
     Window.show page.title
         [ HA.class "tutorial" ]
-        [ -- Keyed, so that the animations start again on each page
+        [ -- Keyed, so that the last move is played again on each page
           Html.Keyed.node "div"
             [ HA.class "tutorial-board" ]
             [ ( page.title, viewIllustration page |> Html.map toMsg ) ]
@@ -195,6 +195,9 @@ viewIllustration page =
         moves =
             List.take page.moveCount exampleGame
 
+        before =
+            play (List.take (page.moveCount - 1) exampleGame)
+
         size =
             String.fromInt Sizes.boardSize
 
@@ -211,7 +214,7 @@ viewIllustration page =
         , HA.attribute "aria-label" page.illustration
         ]
         -- Clicks never get here: the style sheet turns them off
-        (UltimateTicTacToe.svgView (always (GoTo init)) Nothing (play moves) :: highlight)
+        (UltimateTicTacToe.svgViewAfter before (always (GoTo init)) (play moves) :: highlight)
 
 
 viewHighlight : Move -> Svg.Svg msg
