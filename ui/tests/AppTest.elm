@@ -166,7 +166,7 @@ emptyCells count =
 ensureTurn : String -> Game -> Game
 ensureTurn player =
     ProgramTest.ensureView
-        (Query.find [ attribute (HA.attribute "role" "status") ]
+        (Query.find [ class "seat", attribute (HA.attribute "aria-current" "true") ]
             >> Query.has [ text player ]
         )
 
@@ -243,6 +243,18 @@ tests =
                         |> ProgramTest.advanceTime 1000
                         |> ensureTurn "X"
                         |> emptyCells 79
+            , test "says when to play and when to wait" <|
+                \_ ->
+                    startGameVsAI
+                        |> ensureSeats { filled = [ "Your turn" ], outlined = [] }
+                        |> ensureTargets { filled = 9, outlined = 0 }
+                        |> clickEmptyCell "active-board" 0
+                        |> ensureSeats { filled = [], outlined = [ "AI is thinking…" ] }
+                        |> ensureTargets { filled = 0, outlined = 1 }
+                        |> ProgramTest.advanceTime 1000
+                        |> ensureSeats { filled = [ "Your turn" ], outlined = [] }
+                        |> ensureTargets { filled = 1, outlined = 0 }
+                        |> ProgramTest.done
             , test "clicking during the AI's turn does not make it skip" <|
                 \_ ->
                     startGameVsAI
@@ -275,6 +287,16 @@ tests =
                         |> clickEmptyCell "active-board" 1
                         |> ensureTurn "X"
                         |> emptyCells 79
+            , test "can both play on their turn" <|
+                \_ ->
+                    start ""
+                        |> ensureTargets { filled = 0, outlined = 0 }
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> ensureSeats { filled = [ "to play" ], outlined = [] }
+                        |> clickEmptyCell "active-board" 0
+                        |> ensureSeats { filled = [ "to play" ], outlined = [] }
+                        |> ensureTargets { filled = 1, outlined = 0 }
+                        |> ProgramTest.done
             , test "can play until the game ends, then start again" <|
                 \_ ->
                     start ""
@@ -509,6 +531,18 @@ tests =
                         |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD O" ])
                         |> fromServer "E closed"
                         |> ProgramTest.expectOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
+            , test "says when to play and when to wait" <|
+                \_ ->
+                    start "?game=ABCD"
+                        |> fromServer "J O"
+                        |> ensureTargets { filled = 0, outlined = 0 }
+                        |> fromServer "S"
+                        |> ensureSeats { filled = [], outlined = [ "Friend’s turn" ] }
+                        |> ensureTargets { filled = 0, outlined = 9 }
+                        |> fromServer "M X 1 1 2 2"
+                        |> ensureSeats { filled = [ "Your turn" ], outlined = [] }
+                        |> ensureTargets { filled = 1, outlined = 0 }
+                        |> ProgramTest.done
             , test "only the active player can move" <|
                 \_ ->
                     start "?game=ABCD"
@@ -518,6 +552,37 @@ tests =
                         |> ProgramTest.expectOutgoingPortValues "sendGameMessage" Decode.string (Expect.equal [])
             ]
         ]
+
+
+{-| Filled seats are for a player who can play here, outlined ones for their opponent.
+-}
+ensureSeats : { filled : List String, outlined : List String } -> Game -> Game
+ensureSeats { filled, outlined } game =
+    let
+        ensure state labels =
+            ProgramTest.ensureView
+                (Query.findAll [ class "seat", class state ]
+                    >> Expect.all
+                        (Query.count (Expect.equal (List.length labels))
+                            :: List.map (\label -> Query.each (Query.has [ text label ])) labels
+                        )
+                )
+    in
+    game
+        |> ensure "can-play" filled
+        |> ensure "opponent-plays" outlined
+
+
+ensureTargets : { filled : Int, outlined : Int } -> Game -> Game
+ensureTargets { filled, outlined } game =
+    let
+        ensure state count =
+            ProgramTest.ensureView
+                (Query.findAll [ class "target", class state ] >> Query.count (Expect.equal count))
+    in
+    game
+        |> ensure "can-play" filled
+        |> ensure "opponent-plays" outlined
 
 
 {-| Play a whole local game, always taking the first free cell in play.

@@ -12,26 +12,41 @@ body {
 }
 
 #window,
-button.menu-item,
-.turn {
+button.menu-item {
   text-transform: uppercase;
 }
 
 .game {
+  --x: #264dcc;
+  --o: #c52535;
   --gutter: clamp(6px, 1.8vmin, 24px);
+  --height: 100vh;
+  --seats: 3rem;
+  --board: min(
+    100vw - 2 * var(--gutter),
+    var(--height) - 2 * var(--gutter) - var(--seats) - 0.5rem
+  );
 
-  display: grid;
-  place-items: center;
-  height: 100vh;
-  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: var(--height);
   padding: var(--gutter);
   position: relative;
 }
 
+@supports (height: 100dvh) {
+  .game {
+    --height: 100dvh;
+  }
+}
+
 .game > svg {
   display: block;
-  width: min(100%, calc(100vh - 2 * var(--gutter)));
-  width: min(100%, calc(100dvh - 2 * var(--gutter)));
+  flex: none;
+  width: var(--board);
   aspect-ratio: 1;
   background: white;
   border-radius: 1.6%;
@@ -388,44 +403,110 @@ button.menu-item:active {
   animation-delay: 1.5s;
 }
 
-/* Only use the space outside the square board. */
-.turn {
-  position: absolute;
-  display: none;
-  align-items: center;
-  gap: 0.6em;
-  font-weight: 650;
-  font-size: clamp(1rem, 2.4vmin, 1.35rem);
-}
-
 .turn-mark {
-  color: #264dcc;
-  font-size: 1.55em;
+  color: var(--x);
+  font-size: 1.25em;
   font-weight: 850;
   line-height: 1;
 }
 
-.message .turn-mark {
-  font-size: 1.25em;
-}
-
 .turn-mark.circle {
-  color: #c52535;
+  color: var(--o);
 }
 
-@media (height >= calc(100vw + 8rem)) {
-  .turn {
-    display: flex;
-    top: calc((100% - 100vw) / 4);
-    transform: translateY(-50%);
+/* On the seats and on the board alike: filled means that you can play, outlined
+   that your opponent can. The color tells who. */
+.seats {
+  display: flex;
+  gap: 8px;
+  width: var(--board);
+  height: var(--seats);
+}
+
+.seat {
+  --player: var(--x);
+
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  color: #4a5a78;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  font-size: clamp(1rem, 2.4vmin, 1.25rem);
+  font-weight: 650;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+
+.seat.o {
+  --player: var(--o);
+}
+
+.seat.can-play {
+  color: white;
+  background: var(--player);
+}
+
+.seat.can-play .turn-mark {
+  color: inherit;
+}
+
+.seat.opponent-plays {
+  color: #17243b;
+  border-color: var(--player);
+}
+
+@keyframes target-anim {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
   }
 }
 
-@media (width >= calc(100vh + 16rem)) {
-  .turn {
-    display: flex;
+/* Appears once the last move is drawn, with the active board. */
+.target {
+  --player: var(--x);
+
+  fill: none;
+  animation: target-anim 0.3s 0.5s both;
+}
+
+.target.o {
+  --player: var(--o);
+}
+
+.target.can-play {
+  fill: var(--player);
+  fill-opacity: 0.14;
+}
+
+.target.opponent-plays {
+  stroke: var(--player);
+  stroke-width: 8;
+  stroke-opacity: 0.55;
+}
+
+/* Phones held sideways: put the seats beside the board. */
+@media (height < 30rem) and (width >= 34rem) {
+  .game {
+    --board: min(
+      100vw - 2 * var(--gutter) - 10.5rem,
+      var(--height) - 2 * var(--gutter)
+    );
+
+    flex-direction: row;
+  }
+
+  .seats {
     flex-direction: column;
-    left: calc((100% - 100dvh) / 4);
-    transform: translateX(-50%);
+    width: 10rem;
+    height: 7rem;
   }
 }
