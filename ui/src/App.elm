@@ -1029,7 +1029,7 @@ viewChooseDifficultyMenu =
     let
         options =
             [ button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Easy) ] [ text "Easy" ]
-            , button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Normal) ] [ text "Normal" ]
+            , button [ HA.class "menu-item primary", onClick (ChoseDifficulty AI.Normal) ] [ text "Normal" ]
             , button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Hard) ] [ text "Hard" ]
             ]
     in

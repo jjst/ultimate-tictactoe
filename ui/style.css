@@ -105,7 +105,9 @@ button.menu-item {
   touch-action: manipulation;
 }
 
-button.menu-item:first-of-type {
+/* The main button is the first one, unless a later one is marked as such. */
+button.menu-item:first-of-type:not(:where(:has(~ .primary))),
+button.menu-item.primary {
   background: #264dcc;
   color: white;
 }
