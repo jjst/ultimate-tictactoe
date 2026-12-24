@@ -402,14 +402,14 @@ button.menu-item:active {
 
 .active-board {
   animation-name: active-board-anim;
-  animation-delay: 0.5s;
+  animation-delay: 0.6s;
   animation-duration: 0.3s;
   animation-fill-mode: both;
 }
 
 .inactive-board {
   animation-name: inactive-board-anim;
-  animation-delay: 0.5s;
+  animation-delay: 0.6s;
   animation-duration: 0.3s;
   animation-fill-mode: both;
 }
@@ -418,6 +418,7 @@ button.menu-item:active {
    is played they really have, so only that move is animated. */
 .before-last-move * {
   animation-delay: -1s !important;
+  transition: none !important;
 }
 
 @keyframes window-fade-in {
@@ -489,20 +490,11 @@ button.menu-item:active {
   background: color-mix(in srgb, var(--player) 16%, white);
 }
 
-@keyframes target-anim {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-/* Appears once the last move is drawn, with the active board. */
+/* Keeps its color until the last move is drawn, then changes with the active board. */
 .target {
-  fill: none;
+  fill: transparent;
   fill-opacity: 0.16;
+  transition: fill 0.3s 0.6s;
 }
 
 .target.x {
@@ -513,9 +505,10 @@ button.menu-item:active {
   fill: var(--o);
 }
 
-.target.x,
-.target.o {
-  animation: target-anim 0.3s 0.5s both;
+@starting-style {
+  .target {
+    fill: transparent;
+  }
 }
 
 /* Phones held sideways: put the seats beside the board. */
@@ -726,6 +719,7 @@ button.menu-item:active {
   .game:has(.result) *,
   .game:has(.result) > svg *,
   .game:has(.result) > svg > g > .animated-stroke {
+    transition: none;
     animation-delay: 0s;
     animation-duration: 1ms;
   }
