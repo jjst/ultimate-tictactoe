@@ -1,4 +1,4 @@
-module Clock exposing (Clock, Pace(..), blitz, bullet, fromServer, init, isRunning, loser, startTurn, tick, view)
+module Clock exposing (Clock, Pace(..), blitz, bullet, describe, fromServer, init, isRunning, loser, startTurn, tick, view)
 
 {-| Chess clocks: each player has a limited time for all their moves, and loses when it runs out.
 They may get some time back after each move.
@@ -26,6 +26,23 @@ bullet =
 blitz : Pace
 blitz =
     Limited { minutes = 5, increment = 0 }
+
+
+describe : Pace -> String
+describe pace =
+    case pace of
+        Unlimited ->
+            "off"
+
+        Limited { minutes, increment } ->
+            String.fromInt minutes
+                ++ " min"
+                ++ (if increment == 0 then
+                        ""
+
+                    else
+                        " + " ++ String.fromInt increment ++ " sec"
+                   )
 
 
 type alias Clock =

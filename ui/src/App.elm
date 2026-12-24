@@ -59,6 +59,7 @@ type alias Model =
     , config : Config
     , gameState : UltimateTicTacToe.GameState
     , gameSettings : GameSettings
+    , isSettingClock : Bool -- Shown instead of the main menu
     , pace : Clock.Pace -- Chosen in the menu, for the next games
     , clock : Maybe Clock
     , isTicking : Bool -- Whether a tick is on its way
@@ -119,6 +120,7 @@ init conf url =
             , config = conf
             , gameState = UltimateTicTacToe.init
             , gameSettings = NotYetSelected
+            , isSettingClock = False
             , pace = Clock.Unlimited
             , clock = Nothing
             , isTicking = False
@@ -154,6 +156,8 @@ type Msg
     | WaitedForAI
     | RemoteGameMsg GameId.GameId Player RemoteMsg
     | ChoseMainMenuOption MainMenuOption
+    | OpenedClockSettings
+    | ClosedClockSettings
     | ChosePace Clock.Pace
     | Ticked Time.Posix
     | TutorialMsg Tutorial.Msg
@@ -339,6 +343,12 @@ handle msg ({ gameState, gameSettings } as model) =
 
         ChoseMainMenuOption (Play gameMode) ->
             chooseGameMode gameMode model
+
+        OpenedClockSettings ->
+            ( { model | isSettingClock = True }, Effect.None )
+
+        ClosedClockSettings ->
+            ( { model | isSettingClock = False }, Effect.None )
 
         ChosePace pace ->
             ( { model | pace = pace }, Effect.None )
@@ -875,7 +885,11 @@ viewGame ({ gameState, gameSettings } as model) =
                     Just (viewOpponentAway (Player.opponent player))
 
                 NotYetSelected ->
-                    Just (viewMainMenu model)
+                    if model.isSettingClock then
+                        Just (viewClockSettings model.pace)
+
+                    else
+                        Just (viewMainMenu model)
 
                 _ ->
                     Nothing
@@ -1191,8 +1205,7 @@ viewMainMenu : Model -> Html Msg
 viewMainMenu { serverCheck, pace } =
     let
         contents =
-            [ viewPaces pace
-            , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ Icon.robot, text "1 Player vs AI" ]
+            [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ Icon.robot, text "1 Player vs AI" ]
             , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal)) ] [ Icon.people, text "2 Players (local)" ]
             ]
                 ++ (if serverCheck.isUp then
@@ -1201,13 +1214,15 @@ viewMainMenu { serverCheck, pace } =
                     else
                         []
                    )
-                ++ [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ Icon.help, text "How to play" ] ]
+                ++ [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ Icon.help, text "How to play" ]
+                   , button [ HA.class "menu-item secondary", onClick OpenedClockSettings ] [ Icon.clock, text ("Clock: " ++ Clock.describe pace) ]
+                   ]
     in
     Window.show "Ultimate Tic-Tac-Toe" [ HA.class "window-fade-in" ] contents
 
 
-viewPaces : Clock.Pace -> Html Msg
-viewPaces pace =
+viewClockSettings : Clock.Pace -> Html Msg
+viewClockSettings pace =
     let
         isBlitz =
             case pace of
@@ -1231,30 +1246,36 @@ viewPaces pace =
                 ]
                 [ text name ]
     in
-    div [ HA.class "paces", HA.attribute "role" "group", HA.attribute "aria-label" "Time limit" ]
-        ([ option "No clock" Clock.Unlimited (pace == Clock.Unlimited)
-         , option "Bullet" Clock.bullet (pace /= Clock.Unlimited && not isBlitz)
-         , option "Blitz" Clock.blitz isBlitz
-         ]
-            ++ (case pace of
-                    Clock.Unlimited ->
-                        []
+    -- The same class as the main menu, which would otherwise fade in again on the way back
+    Window.show "Clock"
+        [ HA.class "window-fade-in" ]
+        [ div [ HA.class "paces", HA.attribute "role" "group", HA.attribute "aria-label" "Time limit" ]
+            [ option "Off" Clock.Unlimited (pace == Clock.Unlimited)
+            , option "Bullet" Clock.bullet (pace /= Clock.Unlimited && not isBlitz)
+            , option "Blitz" Clock.blitz isBlitz
+            ]
+        , div [ HA.class "pace-details" ]
+            (case pace of
+                Clock.Unlimited ->
+                    [ p [] [ text "Take as long as you like." ] ]
 
-                    Clock.Limited limit ->
-                        [ div [ HA.class "pace-settings" ]
-                            [ viewSetting "Minutes each" [ 1, 2, 3, 5, 10, 15 ] limit.minutes (\minutes -> { limit | minutes = minutes })
-                            , viewSetting "Seconds per move" [ 0, 1, 2, 3, 5, 10 ] limit.increment (\increment -> { limit | increment = increment })
-                            ]
+                Clock.Limited limit ->
+                    [ p [] [ text "Run out of time and you lose." ]
+                    , div [ HA.class "pace-settings" ]
+                        [ viewSetting "Minutes each" "" [ 1, 2, 3, 5, 10, 15 ] limit.minutes (\minutes -> { limit | minutes = minutes })
+                        , viewSetting "Seconds per move" "+" [ 0, 1, 2, 3, 5, 10 ] limit.increment (\increment -> { limit | increment = increment })
                         ]
-               )
-        )
+                    ]
+            )
+        , button [ HA.class "menu-item", onClick ClosedClockSettings ] [ text "Done" ]
+        ]
 
 
-viewSetting : String -> List Int -> Int -> (Int -> { minutes : Int, increment : Int }) -> Html Msg
-viewSetting label values current toLimit =
+viewSetting : String -> String -> List Int -> Int -> (Int -> { minutes : Int, increment : Int }) -> Html Msg
+viewSetting label prefix values current toLimit =
     let
         option value =
-            Html.option [ HA.value (String.fromInt value), HA.selected (value == current) ] [ text (String.fromInt value) ]
+            Html.option [ HA.value (String.fromInt value), HA.selected (value == current) ] [ text (prefix ++ String.fromInt value) ]
     in
     Html.label []
         [ text label

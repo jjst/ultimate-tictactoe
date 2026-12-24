@@ -1,4 +1,4 @@
-module Icon exposing (globe, help, level, next, pause, people, play, previous, robot)
+module Icon exposing (clock, globe, help, level, next, pause, people, play, previous, robot)
 
 {-| Line icons for the menus and the replay, on a 24 by 24 grid. They take the color of the text and
 are hidden from screen readers, since the text next to them or the label of their button
@@ -32,6 +32,14 @@ globe =
     icon
         [ circle [ SA.cx "12", SA.cy "12", SA.r "9.5" ] []
         , path [ SA.d "M2.5 12h19M12 2.5c5.3 5.7 5.3 13.3 0 19M12 2.5c-5.3 5.7-5.3 13.3 0 19" ] []
+        ]
+
+
+clock : Svg msg
+clock =
+    icon
+        [ circle [ SA.cx "12", SA.cy "12", SA.r "9.5" ] []
+        , path [ SA.d "M12 6.5V12l3.5 2.5" ] []
         ]
 
 

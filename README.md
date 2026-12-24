@@ -23,8 +23,8 @@ Open http://127.0.0.1:8000 for single-player or local multiplayer.
 
 ### Time limits
 
-Choose **Bullet** (1 minute) or **Blitz** (5 minutes) in the main menu to
-play with chess clocks, then adjust the minutes each player has for the round
+Select **Clock** in the main menu, then **Bullet** (1 minute) or **Blitz**
+(5 minutes) to play with chess clocks. You can then adjust the minutes each player has for the round
 and the seconds they get back after each move. A player who runs out of time
 loses. Clocks start after the first move, which earns no extra time.
 The choice applies to local, AI and online games. In an online game, the player

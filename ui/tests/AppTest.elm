@@ -213,11 +213,15 @@ ensureTurn player =
         )
 
 
-choosePace : String -> Game -> Game
-choosePace name =
-    ProgramTest.simulateDomEvent
-        (Query.find [ class "pace", containing [ text name ] ])
-        Event.click
+setClock : String -> List ( String, String ) -> Game -> Game
+setClock pace settings game =
+    settings
+        |> List.foldl (\( label, value ) -> changeSetting label value)
+            (game
+                |> ProgramTest.clickButton "Clock: off"
+                |> ProgramTest.clickButton pace
+            )
+        |> ProgramTest.clickButton "Done"
 
 
 changeSetting : String -> String -> Game -> Game
@@ -423,7 +427,7 @@ tests =
             , test "starts after the first move and runs for one player at a time" <|
                 \_ ->
                     start ""
-                        |> choosePace "Blitz"
+                        |> setClock "Blitz" []
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> ProgramTest.advanceTime 20000
                         |> ensureClocks { x = "5:00", o = "5:00" }
@@ -437,7 +441,7 @@ tests =
             , test "ends the game when it runs out, and starts again with the next one" <|
                 \_ ->
                     start ""
-                        |> choosePace "Bullet"
+                        |> setClock "Bullet" []
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> clickEmptyCell "active-board" 0
                         |> ProgramTest.advanceTime 55100
@@ -452,9 +456,8 @@ tests =
             , test "gives time back after each move but the first, as configured" <|
                 \_ ->
                     start ""
-                        |> choosePace "Bullet"
-                        |> changeSetting "Minutes each" "3"
-                        |> changeSetting "Seconds per move" "2"
+                        |> setClock "Bullet" [ ( "Minutes each", "3" ), ( "Seconds per move", "2" ) ]
+                        |> ProgramTest.ensureViewHas [ text "Clock: 3 min + 2 sec" ]
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> clickEmptyCell "active-board" 0
                         |> ensureClocks { x = "3:00", o = "3:00" }
@@ -469,15 +472,14 @@ tests =
                 \_ ->
                     start ""
                         |> serverIsUp
-                        |> choosePace "Blitz"
-                        |> changeSetting "Seconds per move" "3"
+                        |> setClock "Blitz" [ ( "Seconds per move", "3" ) ]
                         |> ProgramTest.clickButton "2 Players (remote)"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD?clock=5-3") ""
                         |> ProgramTest.expectOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
             , test "runs against the AI" <|
                 \_ ->
                     start ""
-                        |> choosePace "Bullet"
+                        |> setClock "Bullet" []
                         |> ProgramTest.clickButton "1 Player vs AI"
                         |> ProgramTest.clickButton "Easy"
                         |> clickEmptyCell "active-board" 0
@@ -490,7 +492,7 @@ tests =
                 \_ ->
                     start ""
                         |> serverIsUp
-                        |> choosePace "Bullet"
+                        |> setClock "Bullet" []
                         |> ProgramTest.clickButton "2 Players (remote)"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD?clock=1-0") ""
                         |> ProgramTest.expectOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
