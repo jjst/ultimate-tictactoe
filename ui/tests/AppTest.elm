@@ -489,7 +489,7 @@ tests =
                     startedRemoteGame
                         |> fromServer "M X 1 1 1 1"
                         |> fromServer "L X"
-                        |> ProgramTest.ensureViewHas [ text "X lost the connection" ]
+                        |> ProgramTest.ensureViewHas [ text "Waiting for X to reconnect" ]
                         |> clickEmptyCell "active-board" 0
                         |> ProgramTest.ensureOutgoingPortValues "sendGameMessage" Decode.string (Expect.equal [])
                         |> ProgramTest.advanceTime 59000
@@ -499,6 +499,15 @@ tests =
                         |> ProgramTest.advanceTime 60000
                         |> ensureTurn "O"
                         |> emptyCells 80
+            , test "can leave while the opponent is away" <|
+                \_ ->
+                    startedRemoteGame
+                        |> fromServer "L X"
+                        |> ProgramTest.clickButton "Leave"
+                        |> ProgramTest.ensureViewHas [ text "1 Player vs AI" ]
+                        |> ProgramTest.advanceTime 60000
+                        |> ProgramTest.ensureViewHasNot [ text "Oh no!" ]
+                        |> expectDisconnected
             , test "waits as long each time the opponent leaves, then offers the link" <|
                 \_ ->
                     startedRemoteGame
