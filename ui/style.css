@@ -504,7 +504,15 @@ button.menu-item:active {
   font-size: clamp(1rem, 2.4vmin, 1.25rem);
   font-weight: 650;
   white-space: nowrap;
-  transition: background-color 0.2s;
+}
+
+/* The turn passes in the time it takes to draw a mark. The text changes color once,
+   when the background is halfway: fading, it would blend into it. */
+.seat,
+.seat .turn-mark {
+  transition:
+    background-color 0.6s,
+    color 0s 0.17s;
 }
 
 .seat.o {
@@ -517,7 +525,7 @@ button.menu-item:active {
 }
 
 .seat.can-play .turn-mark {
-  color: inherit;
+  color: white;
 }
 
 .seat.opponent-plays {
