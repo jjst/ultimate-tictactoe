@@ -1,4 +1,4 @@
-module Replay exposing (Model, Msg, init, update, view, viewControls)
+module Replay exposing (Model, Msg, init, update, view, viewAdvantage, viewControls)
 
 {-| Watch a finished game again, move by move.
 
@@ -7,6 +7,8 @@ the same way it did at the end of the game.
 
 -}
 
+import Advantage
+import Array exposing (Array)
 import Effect exposing (Effect)
 import Html exposing (Html, button, div, text)
 import Html.Attributes as HA
@@ -23,6 +25,7 @@ import UltimateTicTacToe exposing (GameState)
 type alias Model =
     { position : Int -- How many moves are on the board
     , isPlaying : Bool
+    , advantage : Array Float -- The share of O at each position
     }
 
 
@@ -35,14 +38,19 @@ type Msg
     | PressedClose
 
 
-init : (Msg -> msg) -> ( Model, Effect msg )
-init toMsg =
-    playFrom toMsg 0
+init : (Msg -> msg) -> GameState -> ( Model, Effect msg )
+init toMsg game =
+    playFrom toMsg
+        0
+        { position = 0
+        , isPlaying = True
+        , advantage = UltimateTicTacToe.history game |> Advantage.evaluate |> Array.fromList
+        }
 
 
-playFrom : (Msg -> msg) -> Int -> ( Model, Effect msg )
-playFrom toMsg position =
-    ( { position = position, isPlaying = True }
+playFrom : (Msg -> msg) -> Int -> Model -> ( Model, Effect msg )
+playFrom toMsg position model =
+    ( { model | position = position, isPlaying = True }
     , Effect.Sleep 1000 (toMsg (WaitedAt position))
     )
 
@@ -64,20 +72,20 @@ update toMsg game msg model =
                 ( Just newModel, effect )
 
         pauseAt position =
-            ( { position = position, isPlaying = False }, Effect.None )
+            ( { model | position = position, isPlaying = False }, Effect.None )
     in
     unlessOver <|
         case msg of
             WaitedAt position ->
                 if model.isPlaying && position == model.position then
-                    playFrom toMsg (position + 1)
+                    playFrom toMsg (position + 1) model
 
                 else
                     -- The player has paused or changed position meanwhile
                     ( model, Effect.None )
 
             PressedPlay ->
-                playFrom toMsg model.position
+                playFrom toMsg model.position model
 
             PressedPause ->
                 pauseAt model.position
@@ -130,3 +138,12 @@ viewControls game model =
             [ text (String.fromInt model.position ++ " / " ++ String.fromInt (List.length game.moves)) ]
         , button [ HA.class "menu-item", onClick PressedClose ] [ text "Result" ]
         ]
+
+
+{-| Shows who is ahead at this point of the replay.
+-}
+viewAdvantage : Model -> Html msg
+viewAdvantage model =
+    Array.get model.position model.advantage
+        |> Maybe.withDefault 0.5
+        |> Advantage.view
