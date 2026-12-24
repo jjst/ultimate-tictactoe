@@ -365,12 +365,13 @@ button.menu-item:active {
   stroke-width: 48;
 }
 
+/* The colors of the marks */
 .animated-stroke.x .ink {
-  stroke: var(--x);
+  stroke: blue;
 }
 
 .animated-stroke.o .ink {
-  stroke: var(--o);
+  stroke: red;
 }
 
 @keyframes circle-anim {
