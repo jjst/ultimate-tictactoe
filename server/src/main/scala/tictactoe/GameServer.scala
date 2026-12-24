@@ -7,7 +7,7 @@ import com.typesafe.scalalogging.LazyLogging
 import fs2.Stream
 import fs2.concurrent.Channel
 import tictactoe.GameServerState.{CreateError, JoinError}
-import tictactoe.InputMessage.{JoinGame, LeaveGame, PlayMove, RequestRematch}
+import tictactoe.InputMessage.{CheckClock, JoinGame, LeaveGame, PlayMove, RequestRematch}
 import tictactoe.Models._
 
 import scala.concurrent.duration._
@@ -25,10 +25,10 @@ class GameServer[F[_]: Async] private (
 ) extends LazyLogging {
   import GameServer._
 
-  def createGame(gameId: GameId): F[Either[CreateError, Unit]] =
+  def createGame(gameId: GameId, timePerPlayer: Option[FiniteDuration] = None): F[Either[CreateError, Unit]] =
     now.flatMap { time =>
       state.modify { s =>
-        s.games.createGame(gameId, time, maxGames) match {
+        s.games.createGame(gameId, time, maxGames, timePerPlayer) match {
           case Right(games) => (s.copy(games = games), Right(()))
           case Left(error)  => (s, Left(error))
         }
@@ -74,6 +74,14 @@ class GameServer[F[_]: Async] private (
       s.connections.keys.toList.foldM(s)(deliver(_, _, OutputMessage.KeepAlive))
     }
 
+  /** Ends the rounds of players who ran out of time. */
+  def checkClocks: F[Unit] =
+    now.flatMap { time =>
+      state.get.map(_.games.outOfTime(time)).flatMap {
+        _.traverse_(gameId => state.evalUpdate(update(_, CheckClock(gameId))))
+      }
+    }
+
   def removeIdleGames: F[Unit] =
     now.flatMap { time =>
       state.update(s => s.copy(games = s.games.removeEmptySince(time - idleTimeout)))
@@ -81,10 +89,11 @@ class GameServer[F[_]: Async] private (
 
   private def now: F[FiniteDuration] = Clock[F].monotonic
 
-  private def update(s: State[F], input: InputMessage): F[State[F]] = {
-    val (games, messages) = s.games.update(input)
-    messages.toList.foldM(s.copy(games = games))(deliver(_, input.gameId, _))
-  }
+  private def update(s: State[F], input: InputMessage): F[State[F]] =
+    now.flatMap { time =>
+      val (games, messages) = s.games.update(input, time)
+      messages.toList.foldM(s.copy(games = games))(deliver(_, input.gameId, _))
+    }
 
   private def deliver(s: State[F], gameId: GameId, message: OutputMessage): F[State[F]] =
     s.playersOf(gameId).toList.filter { case (player, _) => message.forPlayer(player) }.foldM(s) {

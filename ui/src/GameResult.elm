@@ -66,7 +66,15 @@ view { onReplay, onClose } winner board mode =
             board |> Board.flatten |> List.concatMap Board.flatten |> List.filterMap identity |> List.length
 
         movesLabel label =
-            label ++ " · " ++ String.fromInt moves ++ " moves"
+            label
+                ++ " · "
+                ++ String.fromInt moves
+                ++ (if moves == 1 then
+                        " move"
+
+                    else
+                        " moves"
+                   )
 
         scoreLabel score =
             "Round " ++ String.fromInt score.round ++ " · X " ++ String.fromInt score.xWins ++ " – " ++ String.fromInt score.oWins ++ " O"
@@ -98,7 +106,15 @@ view { onReplay, onClose } winner board mode =
               else
                 text ""
             , h1 [] [ text title ]
-            , p [] [ text summary ]
+            , p []
+                [ text
+                    (if UltimateTicTacToe.winner board == Nothing then
+                        summary ++ " · Out of time"
+
+                     else
+                        summary
+                    )
+                ]
             ]
         , div [ class "result-actions" ] actions
         ]

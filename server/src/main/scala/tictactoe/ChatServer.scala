@@ -38,7 +38,8 @@ object ChatServer extends IOApp with LazyLogging {
         .build
       heartbeat = Stream.awakeEvery[IO](30.seconds).evalMap(_ => games.heartbeat)
       expiry = Stream.awakeEvery[IO](1.minute).evalMap(_ => games.removeIdleGames *> limits.cleanUp)
-      _ <- server.use(_ => heartbeat.concurrently(expiry).compile.drain)
+      clocks = Stream.awakeEvery[IO](200.millis).evalMap(_ => games.checkClocks)
+      _ <- server.use(_ => heartbeat.concurrently(expiry).concurrently(clocks).compile.drain)
     } yield ExitCode.Success
   }
 }

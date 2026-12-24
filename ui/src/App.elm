@@ -9,6 +9,7 @@ run the app with elm-program-test. `Main` turns effects into commands.
 
 import AI
 import Browser
+import Clock exposing (Clock)
 import Effect exposing (Effect)
 import GameId
 import GameMode
@@ -24,6 +25,7 @@ import Replay
 import Sizes
 import Svg exposing (svg)
 import Svg.Attributes as SA
+import Time
 import Tutorial
 import UltimateTicTacToe
 import Url
@@ -55,6 +57,9 @@ type alias Model =
     , config : Config
     , gameState : UltimateTicTacToe.GameState
     , gameSettings : GameSettings
+    , pace : Clock.Pace -- Chosen in the menu, for the next games
+    , clock : Maybe Clock
+    , isTicking : Bool -- Whether a tick is on its way
     , serverCheck : ServerCheck
     , invitation : Invitation.Status
     , replay : Maybe Replay.Model
@@ -111,6 +116,9 @@ init conf url =
             , config = conf
             , gameState = UltimateTicTacToe.init
             , gameSettings = NotYetSelected
+            , pace = Clock.Unlimited
+            , clock = Nothing
+            , isTicking = False
             , serverCheck = { number = 0, isUp = False }
             , invitation = Invitation.NotCopied
             , replay = Nothing
@@ -142,6 +150,8 @@ type Msg
     | WaitedForAI
     | RemoteGameMsg GameId.GameId Player RemoteMsg
     | ChoseMainMenuOption MainMenuOption
+    | ChosePace Clock.Pace
+    | Ticked Time.Posix
     | TutorialMsg Tutorial.Msg
     | ChoseDifficulty AI.Difficulty
     | RequestedReplay
@@ -177,13 +187,16 @@ update msg model =
         ( handledModel, effect ) =
             handle msg model |> Tuple.mapFirst (stopOutdatedReplay model)
 
-        ( newModel, check ) =
+        ( checkedModel, check ) =
             if showsMainMenu handledModel && not (showsMainMenu model) then
                 -- The server may have gone up or down since the last check.
                 startServerCheck handledModel
 
             else
                 ( handledModel, Effect.None )
+
+        ( newModel, tick ) =
+            keepTicking checkedModel
 
         leave =
             if remoteGameId model /= Nothing && remoteGameId model /= remoteGameId newModel then
@@ -192,7 +205,18 @@ update msg model =
             else
                 Effect.None
     in
-    ( newModel, Effect.Batch [ leave, effect, check ] )
+    ( newModel, Effect.Batch [ leave, effect, check, tick ] )
+
+
+{-| Only one tick at a time is under way, however often the clock starts and stops.
+-}
+keepTicking : Model -> ( Model, Effect Msg )
+keepTicking model =
+    if not model.isTicking && Maybe.withDefault False (Maybe.map Clock.isRunning model.clock) then
+        ( { model | isTicking = True }, Effect.Tick 100 Ticked )
+
+    else
+        ( model, Effect.None )
 
 
 {-| Go back to the result when the opponent asks for a rematch, and leave the replay when
@@ -244,25 +268,26 @@ handle msg ({ gameState, gameSettings } as model) =
 
                 LocalVsAI (Playing difficulty) ->
                     let
-                        newState =
-                            UltimateTicTacToe.performMove player move gameState
+                        played =
+                            performMove player move model
                     in
-                    if newState.currentPlayer == Player.O && UltimateTicTacToe.winner newState.board == Nothing then
-                        ( { model | gameState = newState, gameSettings = LocalVsAI (WaitingForAI difficulty) }
+                    if played.gameState.currentPlayer == Player.O && winner played == Nothing then
+                        ( { played | gameSettings = LocalVsAI (WaitingForAI difficulty) }
                         , Effect.Sleep 1000 WaitedForAI
                         )
 
                     else
-                        ( { model | gameState = newState }
+                        ( played
                         , Effect.None
                         )
 
                 LocalVsAI (WaitingForAI difficulty) ->
                     if player == Player.O then
-                        ( { model
-                            | gameState = UltimateTicTacToe.performMove player move gameState
-                            , gameSettings = LocalVsAI (Playing difficulty)
-                          }
+                        let
+                            played =
+                                performMove player move model
+                        in
+                        ( { played | gameSettings = LocalVsAI (Playing difficulty) }
                         , Effect.None
                         )
 
@@ -273,15 +298,8 @@ handle msg ({ gameState, gameSettings } as model) =
                         )
 
                 _ ->
-                    let
-                        newState =
-                            UltimateTicTacToe.performMove player move gameState
-
-                        cmd =
-                            Effect.None
-                    in
-                    ( { model | gameState = newState }
-                    , cmd
+                    ( performMove player move model
+                    , Effect.None
                     )
 
         RequestedReplay ->
@@ -311,12 +329,18 @@ handle msg ({ gameState, gameSettings } as model) =
                     ( model, Effect.None )
 
         RequestedMainMenu ->
-            ( { model | gameSettings = NotYetSelected, result = Nothing, requestedBy = Nothing, gameState = UltimateTicTacToe.init, invitation = Invitation.NotCopied }
+            ( { model | gameSettings = NotYetSelected, result = Nothing, requestedBy = Nothing, gameState = UltimateTicTacToe.init, clock = Nothing, invitation = Invitation.NotCopied }
             , Effect.ReplaceUrl model.baseUrl.path
             )
 
         ChoseMainMenuOption (Play gameMode) ->
             chooseGameMode gameMode model
+
+        ChosePace pace ->
+            ( { model | pace = pace }, Effect.None )
+
+        Ticked now ->
+            ( { model | isTicking = False, clock = Maybe.map (Clock.tick now) model.clock }, Effect.None )
 
         ChoseMainMenuOption WatchTutorial ->
             Tutorial.init TutorialMsg
@@ -400,6 +424,42 @@ handle msg ({ gameState, gameSettings } as model) =
             )
 
 
+{-| Play a move in a game without a server, which then has to run the clock itself.
+-}
+performMove : Player -> UltimateTicTacToe.Move -> Model -> Model
+performMove player move model =
+    if winner model /= Nothing then
+        model
+
+    else
+        let
+            gameState =
+                UltimateTicTacToe.performMove player move model.gameState
+
+            turn =
+                if List.isEmpty gameState.moves || UltimateTicTacToe.winner gameState.board /= Nothing then
+                    Nothing
+
+                else
+                    Just gameState.currentPlayer
+        in
+        { model | gameState = gameState, clock = Maybe.map (Clock.startTurn turn) model.clock }
+
+
+{-| The winner on the board or, failing that, on time.
+-}
+winner : Model -> Maybe Player.Winner
+winner model =
+    case UltimateTicTacToe.winner model.gameState.board of
+        Just onTheBoard ->
+            Just onTheBoard
+
+        Nothing ->
+            model.clock
+                |> Maybe.andThen Clock.loser
+                |> Maybe.map (Player.opponent >> Left)
+
+
 remoteGameId : Model -> Maybe GameId.GameId
 remoteGameId model =
     case model.gameSettings of
@@ -438,8 +498,8 @@ handleRemoteMessage : GameId.GameId -> Player -> RemoteMsg -> Model -> ( Model, 
 handleRemoteMessage gameId player message ({ gameSettings } as model) =
     case message of
         RemoteGameIdCreated ->
-            ( { model | gameSettings = Remote2Players gameId player Creating, gameState = UltimateTicTacToe.init }
-            , withServer model (\url -> Effect.CreateGame url gameId (RemoteGameMsg gameId player << RemoteGameCreated))
+            ( { model | gameSettings = Remote2Players gameId player Creating, gameState = UltimateTicTacToe.init, clock = Nothing }
+            , withServer model (\url -> Effect.CreateGame url gameId model.pace (RemoteGameMsg gameId player << RemoteGameCreated))
             )
 
         RemoteGameCreated GameServer.Success ->
@@ -534,7 +594,7 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
         RemoteGameReceivedEvent (GameServer.PlayerJoined p) ->
             if p == player then
                 -- We successfully joined the game! The server now sends all its moves.
-                ( { model | gameSettings = Remote2Players gameId player WaitingForPlayers, gameState = UltimateTicTacToe.init, result = Nothing, requestedBy = Nothing }
+                ( { model | gameSettings = Remote2Players gameId player WaitingForPlayers, gameState = UltimateTicTacToe.init, clock = Nothing, result = Nothing, requestedBy = Nothing }
                 , Effect.ReplaceUrl (Url.toString (UrlUtils.gameUrl model.baseUrl gameId))
                 )
 
@@ -570,7 +630,7 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
             in
             -- A rejoining player receives this before the moves and GameStarted.
             if gameSettings == Remote2Players gameId player WaitingForPlayers || Maybe.map .round model.result == Just (round - 1) then
-                ( { model | gameState = { empty | currentPlayer = starter }, result = Nothing, requestedBy = Nothing }
+                ( { model | gameState = { empty | currentPlayer = starter }, clock = Nothing, result = Nothing, requestedBy = Nothing }
                 , Effect.None
                 )
 
@@ -606,6 +666,11 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
             , Effect.None
             )
 
+        RemoteGameReceivedEvent (GameServer.ClockRead clock) ->
+            ( { model | clock = Just (Clock.fromServer clock) }
+            , Effect.None
+            )
+
         RemoteGameReceivedEvent _ ->
             ( model
             , Effect.None
@@ -628,7 +693,7 @@ chooseGameMode mode model =
             )
 
         GameMode.TwoPlayersLocal ->
-            ( { model | gameSettings = Local2Players, gameState = UltimateTicTacToe.init }
+            ( { model | gameSettings = Local2Players, gameState = UltimateTicTacToe.init, clock = Clock.init model.pace }
             , Effect.None
             )
 
@@ -656,7 +721,7 @@ joinRemoteGame gameId player model =
 
 chooseDifficulty : AI.Difficulty -> Model -> ( Model, Effect Msg )
 chooseDifficulty difficulty model =
-    ( { model | gameSettings = LocalVsAI (Playing difficulty), gameState = UltimateTicTacToe.init }
+    ( { model | gameSettings = LocalVsAI (Playing difficulty), gameState = UltimateTicTacToe.init, clock = Clock.init model.pace }
     , Effect.None
     )
 
@@ -736,12 +801,12 @@ viewGame : Model -> List (Html Msg)
 viewGame ({ gameState, gameSettings } as model) =
     let
         gameBoardView =
-            viewGameState gameSettings gameState
+            viewGameState model
 
         maybeMenu =
-            case UltimateTicTacToe.winner gameState.board of
-                Just winner ->
-                    Just (GameResult.view { onReplay = RequestedReplay, onClose = RequestedMainMenu } winner gameState.board (resultMode model))
+            case winner model of
+                Just theWinner ->
+                    Just (GameResult.view { onReplay = RequestedReplay, onClose = RequestedMainMenu } theWinner gameState.board (resultMode model))
 
                 Nothing ->
                     menu
@@ -883,7 +948,7 @@ viewSeats model =
                 []
 
             Just maybeOpponent ->
-                List.map (viewSeat model.gameState maybeOpponent) [ X, O ]
+                List.map (viewSeat model maybeOpponent) [ X, O ]
         )
 
 
@@ -908,11 +973,11 @@ seating { gameSettings } =
             Nothing
 
 
-viewSeat : UltimateTicTacToe.GameState -> Maybe ( Player, Opponent ) -> Player -> Html Msg
-viewSeat { board, currentPlayer } maybeOpponent player =
+viewSeat : Model -> Maybe ( Player, Opponent ) -> Player -> Html Msg
+viewSeat model maybeOpponent player =
     let
         isPlaying =
-            player == currentPlayer && UltimateTicTacToe.winner board == Nothing
+            player == model.gameState.currentPlayer && winner model == Nothing
 
         isHere =
             case maybeOpponent of
@@ -964,7 +1029,8 @@ viewSeat { board, currentPlayer } maybeOpponent player =
             )
         ]
         [ viewMark player
-        , text label
+        , Html.span [ HA.class "seat-label" ] [ text label ]
+        , model.clock |> Maybe.map (Clock.view player) |> Maybe.withDefault (text "")
         ]
 
 
@@ -1081,10 +1147,11 @@ viewChooseDifficultyMenu =
 
 
 viewMainMenu : Model -> Html Msg
-viewMainMenu { serverCheck } =
+viewMainMenu { serverCheck, pace } =
     let
         contents =
-            [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ Icon.robot, text "1 Player vs AI" ]
+            [ viewPaces pace
+            , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ Icon.robot, text "1 Player vs AI" ]
             , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal)) ] [ Icon.people, text "2 Players (local)" ]
             ]
                 ++ (if serverCheck.isUp then
@@ -1098,8 +1165,32 @@ viewMainMenu { serverCheck } =
     Window.show "Ultimate Tic-Tac-Toe" [ HA.class "window-fade-in" ] contents
 
 
-viewGameState : GameSettings -> UltimateTicTacToe.GameState -> Html Msg
-viewGameState gameSettings gameState =
+viewPaces : Clock.Pace -> Html Msg
+viewPaces chosen =
+    let
+        option pace name detail =
+            button
+                [ HA.class "pace"
+                , HA.attribute "aria-pressed"
+                    (if pace == chosen then
+                        "true"
+
+                     else
+                        "false"
+                    )
+                , onClick (ChosePace pace)
+                ]
+                [ text name, Html.small [] [ text detail ] ]
+    in
+    div [ HA.class "paces", HA.attribute "role" "group", HA.attribute "aria-label" "Time per player" ]
+        [ option Clock.Unlimited "No clock" "Take your time"
+        , option Clock.Blitz "Blitz" "5 min each"
+        , option Clock.Bullet "Bullet" "1 min each"
+        ]
+
+
+viewGameState : Model -> Html Msg
+viewGameState ({ gameSettings, gameState } as model) =
     let
         cursorStyle =
             case gameSettings of
@@ -1145,7 +1236,12 @@ viewGameState gameSettings gameState =
                     Nothing
 
         svgView =
-            UltimateTicTacToe.svgView msgType playingAs gameState
+            if winner model == Nothing then
+                UltimateTicTacToe.svgView msgType playingAs gameState
+
+            else
+                -- The board may still have free cells when a player runs out of time
+                UltimateTicTacToe.svgView msgType Nothing gameState
     in
     viewBoard [ HA.style "cursor" cursorStyle ] svgView
 

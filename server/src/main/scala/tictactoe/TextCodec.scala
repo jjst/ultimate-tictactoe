@@ -4,6 +4,8 @@ import com.typesafe.scalalogging.LazyLogging
 import tictactoe.Models.{Coords, Move, Player}
 import tictactoe.OutputMessage._
 
+import scala.concurrent.duration.FiniteDuration
+
 trait TextEncoder[T] {
   def encode(t: T): String
 }
@@ -59,11 +61,17 @@ object TextCodecs extends LazyLogging {
       case RoundStarted(n, starter, _) => s"R $n ${Text.encode(starter)}"
       case RoundFinished(n, x, o, _)   => s"F $n $x $o"
       case RematchRequested(n, p)      => s"V $n ${Text.encode(p)}"
-      case KeepAlive                   => "K"
-      case PlayerJoined(p)             => s"J ${Text.encode(p)}"
-      case PlayerLeft(p)               => s"L ${Text.encode(p)}"
-      case GameStarted                 => "S"
-      case MovePlayed(move, _)         => "M " + moveEncoder.encode(move)
+      case ClockRead(clock)            =>
+        // Rounded up, since 0 means that the player has lost
+        def millis(left: FiniteDuration) = (left.toMicros + 999) / 1000
+        s"T ${millis(clock.x)} ${millis(clock.o)} ${clock.running.fold("-") { case (player, _) =>
+            Text.encode(player)
+          }}"
+      case KeepAlive           => "K"
+      case PlayerJoined(p)     => s"J ${Text.encode(p)}"
+      case PlayerLeft(p)       => s"L ${Text.encode(p)}"
+      case GameStarted         => "S"
+      case MovePlayed(move, _) => "M " + moveEncoder.encode(move)
     }
   }
 }

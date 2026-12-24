@@ -18,10 +18,11 @@ import SimulatedEffect.Ports
 import SimulatedEffect.Process
 import SimulatedEffect.Sub
 import SimulatedEffect.Task
+import SimulatedEffect.Time
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, class, tag, text)
+import Test.Html.Selector exposing (attribute, class, containing, tag, text)
 import Test.Http
 
 
@@ -75,6 +76,11 @@ simulateEffect effect =
             SimulatedEffect.Process.sleep milliseconds
                 |> SimulatedEffect.Task.perform (\_ -> msg)
 
+        Effect.Tick milliseconds toMsg ->
+            SimulatedEffect.Process.sleep milliseconds
+                |> SimulatedEffect.Task.andThen (\_ -> SimulatedEffect.Time.now)
+                |> SimulatedEffect.Task.perform toMsg
+
         Effect.GetAIMove difficulty gameState toMsg ->
             Random.step (AI.moveGenerator difficulty gameState) (Random.initialSeed 1)
                 |> Tuple.first
@@ -91,11 +97,11 @@ simulateEffect effect =
                 , expect = SimulatedEffect.Http.expectWhatever (GameServer.isHealthy >> toMsg)
                 }
 
-        Effect.CreateGame url gameId toMsg ->
+        Effect.CreateGame url gameId pace toMsg ->
             SimulatedEffect.Http.request
                 { method = "PUT"
                 , headers = []
-                , url = url ++ "/games/" ++ gameId
+                , url = GameServer.createGameUrl url gameId pace
                 , body = SimulatedEffect.Http.emptyBody
                 , expect = SimulatedEffect.Http.expectWhatever (GameServer.parseResponse gameId >> toMsg)
                 , timeout = Nothing
@@ -171,6 +177,26 @@ ensureTurn player =
     ProgramTest.ensureView
         (Query.find [ class "seat", attribute (HA.attribute "aria-current" "true") ]
             >> Query.has [ text player ]
+        )
+
+
+{-| The name of each pace is followed by its duration.
+-}
+choosePace : String -> Game -> Game
+choosePace name =
+    ProgramTest.simulateDomEvent
+        (Query.find [ class "pace", containing [ text name ] ])
+        Event.click
+
+
+ensureClocks : { x : String, o : String } -> Game -> Game
+ensureClocks { x, o } =
+    ProgramTest.ensureView
+        (Query.findAll [ class "clock" ]
+            >> Expect.all
+                [ Query.index 0 >> Query.has [ text x ]
+                , Query.index 1 >> Query.has [ text o ]
+                ]
         )
 
 
@@ -344,6 +370,84 @@ tests =
                         |> ProgramTest.ensureViewHas [ text "O wins!" ]
                         |> ProgramTest.ensureViewHasNot [ text "2 Players (local)" ]
                         |> ProgramTest.clickButton "Play again"
+                        |> emptyCells 81
+            ]
+        , describe "The clock"
+            [ test "is only there when asked for" <|
+                \_ ->
+                    start ""
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> clickEmptyCell "active-board" 0
+                        |> ProgramTest.advanceTime 600000
+                        |> ProgramTest.ensureViewHasNot [ class "clock" ]
+                        |> ensureTurn "O"
+                        |> ProgramTest.done
+            , test "starts after the first move and runs for one player at a time" <|
+                \_ ->
+                    start ""
+                        |> choosePace "Blitz"
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.advanceTime 20000
+                        |> ensureClocks { x = "5:00", o = "5:00" }
+                        |> clickEmptyCell "active-board" 0
+                        |> ProgramTest.advanceTime 10100
+                        |> ensureClocks { x = "5:00", o = "4:50" }
+                        |> clickEmptyCell "active-board" 0
+                        |> ProgramTest.advanceTime 5000
+                        |> ensureClocks { x = "4:55", o = "4:50" }
+                        |> ProgramTest.done
+            , test "ends the game when it runs out, and starts again with the next one" <|
+                \_ ->
+                    start ""
+                        |> choosePace "Bullet"
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> clickEmptyCell "active-board" 0
+                        |> ProgramTest.advanceTime 55100
+                        |> ensureClocks { x = "1:00", o = "5.0" }
+                        |> ProgramTest.advanceTime 5000
+                        |> ProgramTest.ensureViewHas [ text "X wins!" ]
+                        |> ProgramTest.ensureViewHas [ text "Local · 1 move · Out of time" ]
+                        |> clickEmptyCell "active-board" 0
+                        |> ProgramTest.clickButton "Play again"
+                        |> ensureClocks { x = "1:00", o = "1:00" }
+                        |> emptyCells 81
+            , test "runs against the AI" <|
+                \_ ->
+                    start ""
+                        |> choosePace "Bullet"
+                        |> ProgramTest.clickButton "1 Player vs AI"
+                        |> ProgramTest.clickButton "Easy"
+                        |> clickEmptyCell "active-board" 0
+                        |> ProgramTest.advanceTime 1000
+                        |> ensureTurn "X"
+                        |> ProgramTest.advanceTime 61000
+                        |> ProgramTest.ensureViewHas [ text "You lost" ]
+                        |> ProgramTest.expectViewHas [ text "Out of time" ]
+            , test "is requested from the server for a remote game" <|
+                \_ ->
+                    start ""
+                        |> serverIsUp
+                        |> choosePace "Bullet"
+                        |> ProgramTest.clickButton "2 Players (remote)"
+                        |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD?clock=bullet") ""
+                        |> ProgramTest.expectOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
+            , test "follows the server, which alone decides when the time is up" <|
+                \_ ->
+                    startedRemoteGame
+                        |> fromServer "T 60000 60000 -"
+                        |> fromServer "M X 1 1 1 1"
+                        |> fromServer "T 60000 2000 O"
+                        |> ProgramTest.advanceTime 1100
+                        |> ensureClocks { x = "1:00", o = "1.0" }
+                        |> ProgramTest.advanceTime 5000
+                        |> ensureTurn "O"
+                        |> fromServer "T 60000 0 -"
+                        |> fromServer "F 1 1 0"
+                        |> ProgramTest.ensureViewHas [ text "You lost" ]
+                        |> ProgramTest.clickButton "Rematch"
+                        |> fromServer "R 2 O"
+                        |> fromServer "T 60000 60000 -"
+                        |> ensureClocks { x = "1:00", o = "1:00" }
                         |> emptyCells 81
             ]
         , describe "The replay"

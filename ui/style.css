@@ -482,6 +482,7 @@ button.menu-item:active {
   --player: var(--x);
 
   flex: 1 1 0;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -820,4 +821,66 @@ button.menu-item:active {
   .replay button.menu-item:last-child {
     grid-column: 1 / -1;
   }
+}
+
+/* The time per player applies to the games started with the buttons below it. */
+.paces {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: #eaf0fb;
+  border-radius: 12px;
+}
+
+.pace {
+  padding: 6px 2px;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #4a5a78;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  touch-action: manipulation;
+}
+
+.pace small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.pace[aria-pressed="true"] {
+  color: #17243b;
+  background: white;
+  box-shadow: 0 1px 4px #132a4c33;
+}
+
+.pace:focus-visible {
+  outline: 3px solid #e37625;
+  outline-offset: 1px;
+}
+
+.clock {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock.low {
+  padding: 0 0.35em;
+  color: white;
+  background: #a80f20;
+  border-radius: 6px;
+}
+
+/* Only the clocks matter to both players all the time, so the labels give way first. */
+.seat-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seat-label:empty {
+  display: none;
 }
