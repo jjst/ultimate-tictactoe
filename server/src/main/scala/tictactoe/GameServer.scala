@@ -7,7 +7,7 @@ import com.typesafe.scalalogging.LazyLogging
 import fs2.Stream
 import fs2.concurrent.Channel
 import tictactoe.GameServerState.{CreateError, JoinError}
-import tictactoe.InputMessage.{JoinGame, LeaveGame, PlayMove}
+import tictactoe.InputMessage.{JoinGame, LeaveGame, PlayMove, RequestRematch}
 import tictactoe.Models._
 
 import scala.concurrent.duration._
@@ -59,9 +59,11 @@ class GameServer[F[_]: Async] private (
       .map(_.map { mailbox =>
         new Connection[F] {
           val messages: Stream[F, OutputMessage] = mailbox.stream
-          def play(move: Move): F[Unit] =
+          def play(move: Move): F[Unit] = send(PlayMove(gameId, move))
+          def requestRematch(round: Int): F[Unit] = send(RequestRematch(gameId, player, round))
+          private def send(input: InputMessage): F[Unit] =
             state.evalUpdate { s =>
-              if (s.isConnected(gameId, player, mailbox)) update(s, PlayMove(gameId, move))
+              if (s.isConnected(gameId, player, mailbox)) update(s, input)
               else s.pure[F]
             }
         }
@@ -123,6 +125,7 @@ object GameServer {
   trait Connection[F[_]] {
     def messages: Stream[F, OutputMessage]
     def play(move: Move): F[Unit]
+    def requestRematch(round: Int): F[Unit]
   }
 
   private case class State[F[_]](

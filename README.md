@@ -38,6 +38,28 @@ For local testing with the UI, temporarily set `remotePlayServerUrl` in
 `ui/bootstrap.js` to `http://127.0.0.1:8080` and reload the page.
 Set it to `null` to turn remote play off.
 
+### Online rematches
+
+After a win or draw, choose **Rematch**. The other player can accept or leave
+via **Main menu**. Both players keep their marks and the same link. X starts
+the first round, then the starting player alternates. The score counts wins
+for each mark over the lifetime of the room. A draw advances the round
+without awarding either player a win.
+
+The WebSocket protocol uses one text message per event. Round numbers start at 1.
+
+| Direction | Message | Meaning |
+| --- | --- | --- |
+| Server to both | `F <round> <xWins> <oWins>` | The last move ended the round. The score includes this result. |
+| Client to server | `V <round>` | Request or accept a rematch for the completed round. The socket identifies the voter. |
+| Server to both | `V <round> <player>` | One player has voted. Leaving cancels the vote. |
+| Server to both | `R <round> <starter>` | Both players agreed. Clear the board and use the specified starting mark. |
+
+Only offer a rematch after receiving `F`. The server ignores early, duplicate
+and stale votes. When a player rejoins after round one, the server sends
+`R` before replaying the current moves to that player. It also sends `F` if
+the round ended. The existing `S` message still means both players are present.
+
 ### Deploy to Cloud Run
 
 The [Server workflow](.github/workflows/server.yml) deploys automatically

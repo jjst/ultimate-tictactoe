@@ -27,6 +27,7 @@ type Effect msg
     | CheckServer GameServer.ServerUrl (Bool -> msg)
     | CreateGame GameServer.ServerUrl GameId (GameServer.CreateGameResult -> msg)
     | JoinGame GameServer.ServerUrl GameId Player
+    | RequestRematch Int
     | LeaveGame
     | PlayMove Player UltimateTicTacToe.Move
     | CopyLink String
@@ -62,6 +63,9 @@ perform key effect =
 
         JoinGame serverUrl gameId player ->
             GameServer.joinGame serverUrl gameId player
+
+        RequestRematch round ->
+            GameServer.requestRematch round
 
         LeaveGame ->
             GameServer.leaveGame

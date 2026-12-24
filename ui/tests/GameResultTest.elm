@@ -39,11 +39,11 @@ tests =
                     |> Expect.all [ Query.has [ text "Draw" ], Query.hasNot [ tag "svg" ] ]
         , test "An online player can win as O" <|
             \_ ->
-                result (Left O) (Online O)
+                result (Left O) (Online O Nothing GameResult.NoAction)
                     |> Query.has [ text "You win!", tag "svg" ]
-        , test "Online games only offer a return to the menu" <|
+        , test "Servers without rematch support offer a return to the menu" <|
             \_ ->
-                result (Left X) (Online O)
+                result (Left X) (Online O Nothing GameResult.NoAction)
                     |> Query.find [ tag "button" ]
                     |> Event.simulate Event.click
                     |> Event.expect "menu"
