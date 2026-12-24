@@ -418,7 +418,7 @@ tests =
                         |> ProgramTest.clickButton "Share link"
                         |> fromServer "S"
                         |> fromServer "L X"
-                        |> ProgramTest.advanceTime 30000
+                        |> ProgramTest.advanceTime 60000
                         |> ProgramTest.clickButton "Share link"
                         |> ProgramTest.expectOutgoingPortValues "shareLink" Decode.string (Expect.equal [ invitationLink, invitationLink ])
             , test "starts on an empty board after another game" <|
@@ -466,11 +466,11 @@ tests =
                         |> ProgramTest.ensureViewHas [ text "X lost the connection" ]
                         |> clickEmptyCell "active-board" 0
                         |> ProgramTest.ensureOutgoingPortValues "sendGameMessage" Decode.string (Expect.equal [])
-                        |> ProgramTest.advanceTime 29000
+                        |> ProgramTest.advanceTime 59000
                         |> ProgramTest.ensureViewHasNot [ text "Oh no!" ]
                         |> fromServer "J X"
                         |> fromServer "S"
-                        |> ProgramTest.advanceTime 30000
+                        |> ProgramTest.advanceTime 60000
                         |> ensureTurn "O"
                         |> emptyCells 80
             , test "waits as long each time the opponent leaves, then offers the link" <|
@@ -481,7 +481,7 @@ tests =
                         |> fromServer "J X"
                         |> fromServer "S"
                         |> fromServer "L X"
-                        |> ProgramTest.advanceTime 29000
+                        |> ProgramTest.advanceTime 59000
                         |> ProgramTest.ensureViewHasNot [ text "Oh no!" ]
                         |> ProgramTest.advanceTime 1000
                         |> ProgramTest.expectViewHas [ text "Oh no!", text invitationLink ]
