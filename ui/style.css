@@ -921,7 +921,6 @@ button.menu-item:active {
   }
 }
 
-/* The time per player applies to the games started with the buttons below it. */
 .paces {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -932,6 +931,7 @@ button.menu-item:active {
 }
 
 .pace {
+  min-height: 44px;
   padding: 6px 2px;
   font: inherit;
   font-weight: 700;
@@ -944,10 +944,50 @@ button.menu-item:active {
   touch-action: manipulation;
 }
 
-.pace small {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 500;
+/* As tall with a clock as without, so that the buttons stay in place. */
+.pace-details {
+  display: grid;
+  align-content: center;
+  gap: 14px;
+  min-height: 8rem;
+  text-transform: none;
+}
+
+.pace-details p {
+  margin: 0;
+  color: #4a5a78;
+}
+
+.pace-settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.pace-settings label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* At least 16px, or iPhones zoom in on the menu. */
+.pace-settings select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  color: inherit;
+  background: white;
+  border: 1px solid #8591aa;
+  border-radius: 8px;
+}
+
+.pace-settings select:focus-visible {
+  outline: 3px solid #e37625;
+  outline-offset: 1px;
 }
 
 .pace[aria-pressed="true"] {

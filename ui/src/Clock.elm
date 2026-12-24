@@ -1,6 +1,7 @@
-module Clock exposing (Clock, Pace(..), fromServer, init, isRunning, loser, startTurn, tick, view)
+module Clock exposing (Clock, Pace(..), blitz, bullet, describe, fromServer, init, isRunning, loser, startTurn, tick, view)
 
-{-| Chess clocks: each player has a fixed time for all their moves, and loses when it runs out.
+{-| Chess clocks: each player has a limited time for all their moves, and loses when it runs out.
+They may get some time back after each move.
 
 Clocks start after the first move, so that nobody loses time while discovering the board.
 
@@ -14,13 +15,40 @@ import Time
 
 type Pace
     = Unlimited
-    | Bullet
-    | Blitz
+    | Limited { minutes : Int, increment : Int } -- Seconds added after each move
+
+
+bullet : Pace
+bullet =
+    Limited { minutes = 1, increment = 0 }
+
+
+blitz : Pace
+blitz =
+    Limited { minutes = 5, increment = 0 }
+
+
+describe : Pace -> String
+describe pace =
+    case pace of
+        Unlimited ->
+            "off"
+
+        Limited { minutes, increment } ->
+            String.fromInt minutes
+                ++ " min"
+                ++ (if increment == 0 then
+                        ""
+
+                    else
+                        " + " ++ String.fromInt increment ++ " sec"
+                   )
 
 
 type alias Clock =
     { x : Float -- Milliseconds left
     , o : Float
+    , increment : Float
     , running : Maybe Player
     , readAt : Maybe Time.Posix -- Nothing until the first tick after it started
     , isShared : Bool -- Online, only the server decides that a player is out of time
@@ -29,29 +57,46 @@ type alias Clock =
 
 init : Pace -> Maybe Clock
 init pace =
-    let
-        minutes count =
-            Just { x = count * 60000, o = count * 60000, running = Nothing, readAt = Nothing, isShared = False }
-    in
     case pace of
         Unlimited ->
             Nothing
 
-        Bullet ->
-            minutes 1
-
-        Blitz ->
-            minutes 5
+        Limited { minutes, increment } ->
+            let
+                time =
+                    toFloat (minutes * 60000)
+            in
+            Just { x = time, o = time, increment = toFloat (increment * 1000), running = Nothing, readAt = Nothing, isShared = False }
 
 
 fromServer : { x : Int, o : Int, running : Maybe Player } -> Clock
 fromServer { x, o, running } =
-    { x = toFloat x, o = toFloat o, running = running, readAt = Nothing, isShared = True }
+    { x = toFloat x, o = toFloat o, increment = 0, running = running, readAt = Nothing, isShared = True }
 
 
+{-| Run the clock of the given player, once the other one has moved.
+-}
 startTurn : Maybe Player -> Clock -> Clock
 startTurn player clock =
-    { clock | running = player }
+    let
+        next =
+            { clock | running = player }
+    in
+    if player == clock.running then
+        -- The move was not valid
+        next
+
+    else
+        case clock.running of
+            Just X ->
+                { next | x = clock.x + clock.increment }
+
+            Just O ->
+                { next | o = clock.o + clock.increment }
+
+            Nothing ->
+                -- The first move is free, so it earns nothing
+                next
 
 
 isRunning : Clock -> Bool

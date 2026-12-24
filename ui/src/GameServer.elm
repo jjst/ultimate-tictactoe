@@ -137,11 +137,8 @@ createGameUrl serverUrl gameId pace =
                 Clock.Unlimited ->
                     ""
 
-                Clock.Blitz ->
-                    "?clock=blitz"
-
-                Clock.Bullet ->
-                    "?clock=bullet"
+                Clock.Limited { minutes, increment } ->
+                    "?clock=" ++ String.fromInt minutes ++ "-" ++ String.fromInt increment
     in
     serverUrl ++ "/games/" ++ gameId ++ clock
 

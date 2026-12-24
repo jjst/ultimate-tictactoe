@@ -15,7 +15,7 @@ class ClockSpec extends AnyWordSpec with Matchers {
   private val first = Move(X, Coords(1, 1), Coords(2, 2))
   private val second = Move(O, Coords(2, 2), Coords(1, 1))
   private val fresh = GameServerState(
-    Map("room" -> Game.create(Some(ChessClock(1.minute))).copy(playersInGame = Set(X, O)))
+    Map("room" -> Game.create(Some(ChessClock(TimeLimit(1.minute)))).copy(playersInGame = Set(X, O)))
   )
 
   private def after(inputs: (InputMessage, FiniteDuration)*): GameServerState =
@@ -30,6 +30,21 @@ class ClockSpec extends AnyWordSpec with Matchers {
       encoded(messages) shouldBe List("M X 1 1 2 2", "T 60000 60000 O")
       val (_, next) = one.update(PlayMove("room", second), 1.hour + 7.seconds)
       encoded(next) shouldBe List("M O 2 2 1 1", "T 60000 53000 X")
+    }
+
+    "give time back after each move but the first" in {
+      val clock = ChessClock(TimeLimit(3.minutes, 2.seconds))
+      val game = Game.create(Some(clock)).copy(playersInGame = Set(X, O))
+      val (one, messages) = GameServerState(Map("room" -> game)).update(PlayMove("room", first), 1.second)
+      encoded(messages) shouldBe List("M X 1 1 2 2", "T 180000 180000 O")
+      val (_, next) = one.update(PlayMove("room", second), 6.seconds)
+      encoded(next) shouldBe List("M O 2 2 1 1", "T 180000 177000 X")
+    }
+
+    "accept reasonable settings only" in {
+      TimeLimit.parse("3-2") shouldBe Some(TimeLimit(3.minutes, 2.seconds))
+      TimeLimit.parse("bullet") shouldBe Some(TimeLimit(1.minute))
+      List("", "0-5", "61-0", "1-61", "1", "1--1", "999-0", "1-0-0").flatMap(TimeLimit.parse(_)) shouldBe Nil
     }
 
     "end the round once when a player runs out of time, and refuse later moves" in {
@@ -80,7 +95,7 @@ class ClockSpec extends AnyWordSpec with Matchers {
     "be checked by the server while nobody plays" in {
       val test = for {
         games <- GameServer.create[IO]()
-        _ <- games.createGame("a", Some(50.millis))
+        _ <- games.createGame("a", Some(TimeLimit(50.millis)))
         connections = games.connect("a", X).both(games.connect("a", O))
         messages <- connections.use { case (x, o) =>
           val (cx, co) = (x.toOption.get, o.toOption.get)

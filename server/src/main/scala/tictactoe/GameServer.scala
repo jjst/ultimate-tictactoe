@@ -25,10 +25,10 @@ class GameServer[F[_]: Async] private (
 ) extends LazyLogging {
   import GameServer._
 
-  def createGame(gameId: GameId, timePerPlayer: Option[FiniteDuration] = None): F[Either[CreateError, Unit]] =
+  def createGame(gameId: GameId, timeLimit: Option[TimeLimit] = None): F[Either[CreateError, Unit]] =
     now.flatMap { time =>
       state.modify { s =>
-        s.games.createGame(gameId, time, maxGames, timePerPlayer) match {
+        s.games.createGame(gameId, time, maxGames, timeLimit) match {
           case Right(games) => (s.copy(games = games), Right(()))
           case Left(error)  => (s, Left(error))
         }
