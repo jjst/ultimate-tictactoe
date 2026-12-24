@@ -663,9 +663,16 @@ viewMainElements ({ gameState, gameSettings } as model) =
                     else
                         Nothing
     in
-    [ gameBoardView
-    , Maybe.withDefault (viewTurn gameState.currentPlayer) maybeMenu
+    [ viewSeats model
+    , gameBoardView
     ]
+        ++ (case maybeMenu of
+                Just menu ->
+                    [ menu ]
+
+                Nothing ->
+                    []
+           )
 
 
 {-| The main menu appears at the start, and again when a game is over.
@@ -699,11 +706,107 @@ showsMainMenu { gameState, gameSettings } =
             False
 
 
-viewTurn : Player -> Html Msg
-viewTurn player =
-    div [ HA.class "turn", HA.attribute "role" "status" ]
+type Opponent
+    = AI
+    | Friend
+
+
+{-| Who plays which mark. Nothing when no game is under way.
+
+The seats keep their place on screen, even when empty, so that the board does not
+move when a game starts.
+
+-}
+viewSeats : Model -> Html Msg
+viewSeats model =
+    div [ HA.class "seats", HA.attribute "role" "status" ]
+        (case seating model of
+            Nothing ->
+                []
+
+            Just maybeOpponent ->
+                List.map (viewSeat model.gameState maybeOpponent) [ X, O ]
+        )
+
+
+{-| Against someone else, which player is on this screen, and who the other one is.
+-}
+seating : Model -> Maybe (Maybe ( Player, Opponent ))
+seating { gameSettings } =
+    case gameSettings of
+        LocalVsAI ChoosingDifficulty ->
+            Nothing
+
+        LocalVsAI _ ->
+            Just (Just ( X, AI ))
+
+        Local2Players ->
+            Just Nothing
+
+        Remote2Players _ player InProgress ->
+            Just (Just ( player, Friend ))
+
+        _ ->
+            Nothing
+
+
+viewSeat : UltimateTicTacToe.GameState -> Maybe ( Player, Opponent ) -> Player -> Html Msg
+viewSeat { board, currentPlayer } maybeOpponent player =
+    let
+        isPlaying =
+            player == currentPlayer && UltimateTicTacToe.winner board == Nothing
+
+        isHere =
+            case maybeOpponent of
+                Nothing ->
+                    True
+
+                Just ( me, _ ) ->
+                    player == me
+
+        label =
+            case ( maybeOpponent, isHere, isPlaying ) of
+                ( Nothing, _, True ) ->
+                    "to play"
+
+                ( Nothing, _, False ) ->
+                    ""
+
+                ( Just _, True, True ) ->
+                    "Your turn"
+
+                ( Just _, True, False ) ->
+                    "You"
+
+                ( Just ( _, AI ), False, True ) ->
+                    "AI is thinking…"
+
+                ( Just ( _, AI ), False, False ) ->
+                    "AI"
+
+                ( Just ( _, Friend ), False, True ) ->
+                    "Friend’s turn"
+
+                ( Just ( _, Friend ), False, False ) ->
+                    "Friend"
+    in
+    div
+        [ HA.classList
+            [ ( "seat", True )
+            , ( "o", player == O )
+            , ( "can-play", isPlaying && isHere )
+            , ( "opponent-plays", isPlaying && not isHere )
+            ]
+        , HA.attribute "aria-current"
+            (if isPlaying then
+                "true"
+
+             else
+                "false"
+            )
+        ]
         [ viewMark player
-        , text "to play"
+        , text label
         ]
 
 
@@ -888,13 +991,16 @@ viewGameState gameSettings gameState =
 
         playingAs =
             case gameSettings of
-                LocalVsAI (Playing _) ->
+                LocalVsAI ChoosingDifficulty ->
+                    Nothing
+
+                LocalVsAI _ ->
                     Just Player.X
 
                 Local2Players ->
                     Just gameState.currentPlayer
 
-                Remote2Players _ player _ ->
+                Remote2Players _ player InProgress ->
                     Just player
 
                 _ ->
