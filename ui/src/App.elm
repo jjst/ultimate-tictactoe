@@ -57,6 +57,7 @@ type alias Model =
     , invitation : Invitation.Status
     , result : Maybe GameServer.Score
     , requestedBy : Maybe Player
+    , departures : Int -- How many times an opponent has left
     }
 
 
@@ -82,6 +83,7 @@ type RemoteState
     | Joining RemoteJoinTry
     | RemoteError RemoteProblem
     | WaitingForPlayers
+    | OpponentAway -- Probably back soon, phones often drop the connection
     | PlayerDisconnected
     | Reconnecting { retries : Int }
     | InProgress
@@ -110,6 +112,7 @@ init conf url =
             , invitation = Invitation.NotCopied
             , result = Nothing
             , requestedBy = Nothing
+            , departures = 0
             }
     in
     case UrlUtils.gameId conf.basePath url of
@@ -159,6 +162,7 @@ type RemoteMsg
     | RemoteGameJoined GameServer.JoinGameResult
     | RemoteGameReceivedEvent GameServer.RemoteGameEvent
     | RetriedJoin
+    | WaitedForOpponent Int
 
 
 update : Msg -> Model -> ( Model, Effect Msg )
@@ -213,6 +217,12 @@ handle msg ({ gameState, gameSettings } as model) =
                         ( model
                         , Effect.None
                         )
+
+                Remote2Players _ _ OpponentAway ->
+                    -- The server ignores moves until both players are there
+                    ( model
+                    , Effect.None
+                    )
 
                 LocalVsAI (Playing difficulty) ->
                     let
@@ -467,8 +477,9 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
                     )
 
                 _ ->
+                    -- The server may take a minute to free our place.
                     -- Rejoin even after a win, so we can still agree on a rematch.
-                    ( { model | gameSettings = Remote2Players gameId player (Reconnecting { retries = 10 }), requestedBy = Nothing }
+                    ( { model | gameSettings = Remote2Players gameId player (Reconnecting { retries = 25 }), requestedBy = Nothing }
                     , withServer model (\url -> Effect.JoinGame url gameId player)
                     )
 
@@ -498,8 +509,12 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
                 )
 
         RemoteGameReceivedEvent (GameServer.PlayerLeft _) ->
-            ( { model | gameSettings = Remote2Players gameId player PlayerDisconnected, requestedBy = Nothing }
-            , Effect.None
+            let
+                departure =
+                    model.departures + 1
+            in
+            ( { model | gameSettings = Remote2Players gameId player OpponentAway, departures = departure, requestedBy = Nothing }
+            , Effect.Sleep 60000 (RemoteGameMsg gameId player (WaitedForOpponent departure))
             )
 
         RemoteGameReceivedEvent (GameServer.RoundFinished score) ->
@@ -525,6 +540,25 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
 
             else
                 ( model, Effect.None )
+
+        WaitedForOpponent departure ->
+            case gameSettings of
+                Remote2Players _ _ OpponentAway ->
+                    if departure == model.departures then
+                        ( { model | gameSettings = Remote2Players gameId player PlayerDisconnected }
+                        , Effect.None
+                        )
+
+                    else
+                        -- They came back, then left again
+                        ( model
+                        , Effect.None
+                        )
+
+                _ ->
+                    ( model
+                    , Effect.None
+                    )
 
         RemoteGameReceivedEvent GameServer.GameStarted ->
             ( { model | gameSettings = Remote2Players gameId player InProgress }
@@ -690,6 +724,9 @@ viewMainElements ({ gameState, gameSettings } as model) =
                 Remote2Players gameId _ PlayerDisconnected ->
                     Just (viewPlayerDisconnectedMenu model gameId)
 
+                Remote2Players _ player OpponentAway ->
+                    Just (viewOpponentAway (Player.opponent player))
+
                 NotYetSelected ->
                     Just (viewMainMenu model)
 
@@ -737,6 +774,9 @@ resultMode model =
 
                                     else
                                         GameResult.Offer "Accept rematch" (RequestedRematch score.round)
+
+                        ( OpponentAway, _ ) ->
+                            GameResult.Status "Opponent offline"
 
                         ( PlayerDisconnected, _ ) ->
                             GameResult.Status "Opponent left"
@@ -880,6 +920,12 @@ viewSeat { board, currentPlayer } maybeOpponent player =
         ]
 
 
+viewOpponentAway : Player -> Html Msg
+viewOpponentAway opponent =
+    div [ HA.class "notice" ]
+        [ viewWaiting (Player.toString opponent ++ " lost the connection. Waiting for them...") ]
+
+
 viewMark : Player -> Html Msg
 viewMark player =
     Html.span [ HA.classList [ ( "turn-mark", True ), ( "circle", player == O ) ] ] [ text (Player.toString player) ]
@@ -1019,6 +1065,9 @@ viewGameState gameSettings gameState =
 
                     else
                         "wait"
+
+                Remote2Players _ _ OpponentAway ->
+                    "wait"
 
                 _ ->
                     "auto"
