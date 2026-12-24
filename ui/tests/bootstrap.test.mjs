@@ -154,6 +154,16 @@ test("reports when the link cannot be copied", async () => {
   assert.deepEqual(copied, [false]);
 });
 
+test("shares the link with an invitation", async () => {
+  const shared = [];
+  const { emit, copied } = start({ share: async (data) => shared.push(data) });
+  await emit("share", "https://game.example/?game=ABCD");
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].url, "https://game.example/?game=ABCD");
+  assert.match(shared[0].text, /Join my game/);
+  assert.deepEqual(copied, []);
+});
+
 test("does nothing when the share menu is closed", async () => {
   const clipboard = fakeClipboard();
   const share = failingShare("AbortError");

@@ -64,7 +64,13 @@ app.ports.copyLink.subscribe(copyLink);
 
 app.ports.shareLink.subscribe(async function (link) {
   try {
-    await navigator.share({ title: "Ultimate Tic-Tac-Toe", url: link });
+    // Messaging apps send the text with the link. Others, such as email, use the
+    // title as well. The text may end up before or after the link, or on its own.
+    await navigator.share({
+      title: "Ultimate Tic-Tac-Toe",
+      text: "Think you can beat me at Ultimate Tic-Tac-Toe? ❌⭕ Join my game!",
+      url: link,
+    });
   } catch (err) {
     // An "AbortError" means that the player closed the share menu.
     if (err.name !== "AbortError") {
