@@ -708,7 +708,7 @@ showsMainMenu { gameState, gameSettings } =
 
 type Opponent
     = AI
-    | Friend
+    | Human
 
 
 {-| Who plays which mark. Nothing when no game is under way.
@@ -744,7 +744,7 @@ seating { gameSettings } =
             Just Nothing
 
         Remote2Players _ player InProgress ->
-            Just (Just ( player, Friend ))
+            Just (Just ( player, Human ))
 
         _ ->
             Nothing
@@ -784,11 +784,11 @@ viewSeat { board, currentPlayer } maybeOpponent player =
                 ( Just ( _, AI ), False, False ) ->
                     "AI"
 
-                ( Just ( _, Friend ), False, True ) ->
-                    "Friend’s turn"
+                ( Just ( _, Human ), False, True ) ->
+                    "Their turn"
 
-                ( Just ( _, Friend ), False, False ) ->
-                    "Friend"
+                ( Just ( _, Human ), False, False ) ->
+                    "Them"
     in
     div
         [ HA.classList

@@ -260,8 +260,8 @@ renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToe
 
         target =
             case ( boardIsOutOfPlay, playingAs ) of
-                ( False, Just player ) ->
-                    [ viewTarget (player == model.currentPlayer) model.currentPlayer ]
+                ( False, Just _ ) ->
+                    [ viewTarget model.currentPlayer ]
 
                 _ ->
                     []
@@ -298,26 +298,15 @@ renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToe
         |> SvgUtils.translate (toFloat (T3.toInt i * Sizes.cellSize)) (toFloat (T3.toInt j * Sizes.cellSize))
 
 
-{-| Marks a small board where the current player may play: filled if that is the
-player on this screen, only outlined if it is their opponent.
+{-| Tints a small board where the given player may play. It fills the whole square, up
+to the middle of the thick lines, which are drawn over it.
 -}
-viewTarget : Bool -> Player -> Svg msg
-viewTarget canPlay player =
-    let
-        state =
-            if canPlay then
-                "can-play"
-
-            else
-                "opponent-plays"
-    in
+viewTarget : Player -> Svg msg
+viewTarget player =
     rect
-        [ class (String.toLower ("target " ++ state ++ " " ++ Player.toString player))
-        , x "24"
-        , y "24"
-        , width (String.fromInt (Sizes.boardSize - 48))
-        , height (String.fromInt (Sizes.boardSize - 48))
-        , rx "24"
+        [ class (String.toLower ("target " ++ Player.toString player))
+        , width (String.fromInt Sizes.boardSize)
+        , height (String.fromInt Sizes.boardSize)
         ]
         []
 
