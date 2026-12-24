@@ -2,9 +2,9 @@ package tictactoe
 
 import com.typesafe.scalalogging.LazyLogging
 import tictactoe.GameServerState._
-import tictactoe.InputMessage.{JoinGame, LeaveGame, PlayMove}
+import tictactoe.InputMessage._
 import tictactoe.Models._
-import tictactoe.OutputMessage.{MovePlayed, GameStarted, PlayerJoined, PlayerLeft}
+import tictactoe.OutputMessage._
 
 import scala.concurrent.duration._
 
@@ -35,13 +35,29 @@ object Models {
       activePlayer: Player,
       moves: List[Move],
       // When a player last left, or when the game was created
-      lastLeft: FiniteDuration = Duration.Zero
+      lastLeft: FiniteDuration = Duration.Zero,
+      round: Int = 1,
+      xWins: Int = 0,
+      oWins: Int = 0,
+      requestedBy: Option[Player] = None
   ) {
     def add(p: Player): Game =
       this.copy(playersInGame + p)
     def enoughPlayers: Boolean = playersInGame.size >= 2
-    def isTaken(move: Move): Boolean = moves.exists { m =>
-      m.outerBoardCoords == move.outerBoardCoords && m.innerBoardCoords == move.innerBoardCoords
+    def starter: Player = if (round % 2 == 1) Player.X else Player.O
+    private[tictactoe] lazy val board = new Board(moves)
+
+    def finish(target: Option[Player]): Option[RoundFinished] =
+      board.outcome.map(_ => RoundFinished(round, xWins, oWins, target))
+
+    def play(move: Move): Game = {
+      val next = if (activePlayer == Player.X) Player.O else Player.X
+      val played = copy(activePlayer = next, moves = move :: moves)
+      played.board.outcome match {
+        case Some(Board.Won(Player.X)) => played.copy(xWins = xWins + 1)
+        case Some(Board.Won(Player.O)) => played.copy(oWins = oWins + 1)
+        case _                         => played
+      }
     }
   }
 
@@ -73,13 +89,12 @@ case class GameServerState(games: Map[GameId, Game]) extends LazyLogging {
             logger.debug(s"[game: $gameId] Enough players to start game, sending game started event")
           else
             logger.debug(s"[game: $gameId] A player joined, but I'm still missing a player to start")
-          // We send:
-          // - a player joined event
-          // + all the moves played so far
-          val outputMessages: List[OutputMessage] =
-            PlayerJoined(player) :: game.moves.reverse.map(
-              sendAlreadyPlayedMove(player)
-            ) ::: (if (game.enoughPlayers) List(GameStarted) else List.empty)
+          // Only the returning player needs the starter, moves and final score.
+          val outputMessages =
+            List(PlayerJoined(player)) ++
+              Option.when(game.round > 1)(RoundStarted(game.round, game.starter, Some(player))) ++
+              game.moves.reverse.map(sendAlreadyPlayedMove(player)) ++
+              game.finish(Some(player)) ++ Option.when(game.enoughPlayers)(GameStarted)
           (this, outputMessages)
       }
     case LeaveGame(gameId, player) =>
@@ -88,36 +103,37 @@ case class GameServerState(games: Map[GameId, Game]) extends LazyLogging {
           (this, Seq.empty)
         case Some(game) =>
           (
-            this.copy(games.updated(gameId, game.copy(playersInGame = game.playersInGame - player))),
+            this.copy(
+              games
+                .updated(gameId, game.copy(playersInGame = game.playersInGame - player, requestedBy = None))
+            ),
             Seq(PlayerLeft(player))
           )
       }
     case PlayMove(gameId, move) =>
       games.get(gameId) match {
-        case None =>
-          logger.debug(s"[game: $gameId] Game doesn't exist, cannot play move")
-          (this, Seq.empty)
-        case Some(g) if !g.enoughPlayers =>
-          logger.debug(s"[game: $gameId] Game not in progress")
-          (this, Seq.empty)
-        case Some(g) if g.isTaken(move) =>
-          logger.debug(s"[game: $gameId] Cell already taken")
-          (this, Seq.empty)
-        case Some(game @ Game(_, activePlayer, moves, _)) =>
-          if (move.player != activePlayer) {
-            logger.debug(s"[game: $gameId] ${move.player} cannot play, they are not the active player!")
-            (this, Seq.empty)
-          } else {
-            val newGameState = {
-              val newActivePlayer = activePlayer match {
-                case Player.X => Player.O
-                case Player.O => Player.X
-              }
-              game.copy(activePlayer = newActivePlayer, moves = move :: moves)
-            }
-            logger.debug(s"[game: $gameId] ${move.player} played move: ${move}")
-            (this.copy(games.updated(gameId, newGameState)), Seq(MovePlayed(move)))
+        case Some(game)
+            if game.enoughPlayers && game.activePlayer == move.player && game.board.allows(move) =>
+          val played = game.play(move)
+          (copy(games.updated(gameId, played)), List(MovePlayed(move)) ++ played.finish(None))
+        case _ => (this, Seq.empty)
+      }
+    case RequestRematch(gameId, player, round) =>
+      games.get(gameId) match {
+        case Some(game) if game.round == round && game.enoughPlayers && game.board.outcome.nonEmpty =>
+          game.requestedBy match {
+            case None =>
+              val waiting = game.copy(requestedBy = Some(player))
+              (copy(games.updated(gameId, waiting)), Seq(RematchRequested(round, player)))
+            case Some(other) if other != player =>
+              val next = game.copy(round = round + 1, moves = Nil, requestedBy = None)
+              (
+                copy(games.updated(gameId, next.copy(activePlayer = next.starter))),
+                Seq(RoundStarted(next.round, next.starter))
+              )
+            case _ => (this, Seq.empty)
           }
+        case _ => (this, Seq.empty)
       }
   }
 

@@ -106,6 +106,9 @@ simulateEffect effect =
             SimulatedEffect.Ports.send "joinRemoteGame"
                 (Encode.string (gameId ++ " " ++ Player.toString player))
 
+        Effect.RequestRematch round ->
+            SimulatedEffect.Ports.send "sendGameMessage" (Encode.string ("V " ++ String.fromInt round))
+
         Effect.LeaveGame ->
             SimulatedEffect.Ports.send "leaveRemoteGame" Encode.null
 
@@ -479,6 +482,52 @@ tests =
                     finishedRemoteGame
                         |> ProgramTest.clickButton "Main menu"
                         |> expectDisconnected
+            , test "requests a rematch once and waits for the server to start the next round" <|
+                \_ ->
+                    finishedRemoteGame
+                        |> ProgramTest.ensureViewHasNot [ text "Rematch" ]
+                        |> fromServer "F 1 0 1"
+                        |> ProgramTest.ensureViewHas [ text "Round 1 · X 0 – 1 O" ]
+                        |> ProgramTest.clickButton "Rematch"
+                        |> ProgramTest.ensureOutgoingPortValues "sendGameMessage" Decode.string (Expect.equal [ "V 1" ])
+                        |> fromServer "V 1 O"
+                        |> ProgramTest.ensureViewHas [ text "Waiting for opponent" ]
+                        |> ProgramTest.ensureViewHas [ text "You win!" ]
+                        |> fromServer "R 2 O"
+                        |> ensureTurn "O"
+                        |> emptyCells 81
+            , test "accepts the other player's request, ignoring a stale vote" <|
+                \_ ->
+                    finishedRemoteGame
+                        |> fromServer "F 3 1 2"
+                        |> fromServer "V 1 X"
+                        |> ProgramTest.ensureViewHas [ text "Rematch" ]
+                        |> fromServer "V 3 X"
+                        |> ProgramTest.clickButton "Accept rematch"
+                        |> ProgramTest.expectOutgoingPortValues "sendGameMessage" Decode.string (Expect.equal [ "V 3" ])
+            , test "clears a pending vote on disconnect and restores rematch when both players return" <|
+                \_ ->
+                    finishedRemoteGame
+                        |> fromServer "F 1 0 1"
+                        |> fromServer "V 1 X"
+                        |> fromServer "L X"
+                        |> ProgramTest.ensureViewHas [ text "Opponent offline" ]
+                        |> ProgramTest.ensureViewHasNot [ text "Accept rematch" ]
+                        |> ProgramTest.advanceTime 60000
+                        |> ProgramTest.ensureViewHas [ text "Opponent left" ]
+                        |> ProgramTest.ensureViewHasNot [ text "Accept rematch" ]
+                        |> fromServer "J X"
+                        |> fromServer "S"
+                        |> ProgramTest.expectViewHas [ text "Rematch" ]
+            , test "uses the new starter when replaying a round after reconnecting" <|
+                \_ ->
+                    start "?game=ABCD"
+                        |> fromServer "J O"
+                        |> fromServer "R 2 O"
+                        |> fromServer "M O 1 1 2 2"
+                        |> fromServer "S"
+                        |> ensureTurn "X"
+                        |> emptyCells 80
             , test "keeps showing the result when the opponent leaves" <|
                 \_ ->
                     finishedRemoteGame
@@ -489,7 +538,7 @@ tests =
                     startedRemoteGame
                         |> fromServer "M X 1 1 1 1"
                         |> fromServer "L X"
-                        |> ProgramTest.ensureViewHas [ text "X lost the connection" ]
+                        |> ProgramTest.ensureViewHas [ text "Waiting for X to reconnect" ]
                         |> clickEmptyCell "active-board" 0
                         |> ProgramTest.ensureOutgoingPortValues "sendGameMessage" Decode.string (Expect.equal [])
                         |> ProgramTest.advanceTime 59000
@@ -499,6 +548,15 @@ tests =
                         |> ProgramTest.advanceTime 60000
                         |> ensureTurn "O"
                         |> emptyCells 80
+            , test "can leave while the opponent is away" <|
+                \_ ->
+                    startedRemoteGame
+                        |> fromServer "L X"
+                        |> ProgramTest.clickButton "Leave"
+                        |> ProgramTest.ensureViewHas [ text "1 Player vs AI" ]
+                        |> ProgramTest.advanceTime 60000
+                        |> ProgramTest.ensureViewHasNot [ text "Oh no!" ]
+                        |> expectDisconnected
             , test "waits as long each time the opponent leaves, then offers the link" <|
                 \_ ->
                     startedRemoteGame

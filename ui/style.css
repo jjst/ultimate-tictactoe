@@ -181,15 +181,35 @@ button.menu-item:active {
 /* Leaves the board visible, unlike a window. */
 .notice {
   position: absolute;
-  top: 12px;
+  top: 8px;
+  display: flex;
+  gap: 14px;
   left: 50%;
   width: max-content;
   max-width: calc(100% - 24px);
-  padding: 10px 18px;
+  padding: 0 0 0 18px;
   transform: translateX(-50%);
   background: white;
   border-radius: 20px;
   box-shadow: 0 4px 20px #132a4c33;
+}
+
+.leave {
+  min-height: 44px;
+  padding: 0 18px;
+  font: inherit;
+  font-weight: 700;
+  color: #264dcc;
+  cursor: pointer;
+  background: #eaf0fb;
+  border: 0;
+  border-radius: 0 20px 20px 0;
+  touch-action: manipulation;
+}
+
+.leave:focus-visible {
+  outline: 3px solid #e37625;
+  outline-offset: 3px;
 }
 
 @keyframes waiting-anim {
@@ -608,7 +628,15 @@ button.menu-item:active {
   animation: reveal 300ms 1.85s both;
 }
 
-.result-actions button:first-child {
+.rematch-status {
+  display: grid;
+  place-items: center;
+  font-size: clamp(0.75rem, 2vmin, 1rem);
+  font-weight: 750;
+  min-height: 46px;
+}
+
+.result-actions button:first-of-type {
   background: var(--accent);
 }
 

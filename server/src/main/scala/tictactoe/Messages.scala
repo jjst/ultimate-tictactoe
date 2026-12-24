@@ -9,6 +9,7 @@ sealed trait InputMessage {
 object InputMessage {
   case class JoinGame(gameId: GameId, player: Player) extends InputMessage
   case class LeaveGame(gameId: GameId, player: Player) extends InputMessage
+  case class RequestRematch(gameId: GameId, player: Player, round: Int) extends InputMessage
   case class PlayMove(gameId: GameId, move: Move) extends InputMessage
 }
 
@@ -32,6 +33,16 @@ object OutputMessage {
       case None         => true
       case Some(target) => p == target
     }
+  }
+  case class RoundStarted(round: Int, starter: Player, target: Option[Player] = None) extends OutputMessage {
+    override def forPlayer(p: Player): Boolean = target.forall(_ == p)
+  }
+  case class RoundFinished(round: Int, xWins: Int, oWins: Int, target: Option[Player] = None)
+      extends OutputMessage {
+    override def forPlayer(p: Player): Boolean = target.forall(_ == p)
+  }
+  case class RematchRequested(round: Int, player: Player) extends OutputMessage {
+    override def forPlayer(p: Player): Boolean = true
   }
   case object KeepAlive extends OutputMessage {
     override def forPlayer(p: Player): Boolean = true // FIXME

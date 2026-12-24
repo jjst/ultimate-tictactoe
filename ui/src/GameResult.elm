@@ -1,6 +1,7 @@
-module GameResult exposing (Mode(..), view)
+module GameResult exposing (Action(..), Mode(..), view)
 
 import Board
+import GameServer exposing (Score)
 import Html exposing (Html, button, div, h1, p, text)
 import Html.Attributes exposing (attribute, class)
 import Html.Events exposing (onClick)
@@ -13,22 +14,28 @@ import UltimateTicTacToe exposing (UltimateTicTacToeBoard)
 type Mode msg
     = Local msg
     | Solo String msg
-    | Online Player
+    | Online Player (Maybe Score) (Action msg)
+
+
+type Action msg
+    = Offer String msg
+    | Status String
+    | NoAction
 
 
 view : Winner -> UltimateTicTacToeBoard -> Mode msg -> msg -> Html msg
 view winner board mode menu =
     let
-        ( label, replay, perspective ) =
+        ( summary, action, perspective ) =
             case mode of
                 Local msg ->
-                    ( "Local", Just msg, Nothing )
+                    ( movesLabel "Local", Offer "Play again" msg, Nothing )
 
                 Solo difficulty msg ->
-                    ( difficulty ++ " AI", Just msg, Just X )
+                    ( movesLabel (difficulty ++ " AI"), Offer "Play again" msg, Just X )
 
-                Online player ->
-                    ( "Online", Nothing, Just player )
+                Online player score rematch ->
+                    ( score |> Maybe.map scoreLabel |> Maybe.withDefault (movesLabel "Online"), rematch, Just player )
 
         ( title, theme, celebrate ) =
             case winner of
@@ -58,15 +65,25 @@ view winner board mode menu =
         moves =
             board |> Board.flatten |> List.concatMap Board.flatten |> List.filterMap identity |> List.length
 
-        actions =
-            case replay of
-                Just msg ->
-                    [ button [ class "menu-item", onClick msg ] [ text "Play again" ]
-                    , button [ class "menu-item", onClick menu ] [ text "Main menu" ]
-                    ]
+        movesLabel label =
+            label ++ " · " ++ String.fromInt moves ++ " moves"
 
-                Nothing ->
-                    [ button [ class "menu-item", onClick menu ] [ text "Main menu" ] ]
+        scoreLabel score =
+            "Round " ++ String.fromInt score.round ++ " · X " ++ String.fromInt score.xWins ++ " – " ++ String.fromInt score.oWins ++ " O"
+
+        primary =
+            case action of
+                Offer label msg ->
+                    [ button [ class "menu-item", onClick msg ] [ text label ] ]
+
+                Status label ->
+                    [ div [ class "rematch-status", attribute "role" "status" ] [ text label ] ]
+
+                NoAction ->
+                    []
+
+        actions =
+            primary ++ [ button [ class "menu-item", onClick menu ] [ text "Main menu" ] ]
     in
     div [ class ("result " ++ theme) ]
         [ div [ class "outcome", attribute "role" "status" ]
@@ -76,7 +93,7 @@ view winner board mode menu =
               else
                 text ""
             , h1 [] [ text title ]
-            , p [] [ text (label ++ " · " ++ String.fromInt moves ++ " moves") ]
+            , p [] [ text summary ]
             ]
         , div [ class "result-actions" ] actions
         ]

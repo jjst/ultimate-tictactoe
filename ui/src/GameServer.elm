@@ -36,10 +36,17 @@ type RemoteGameEvent
     = PlayerMove Player UltimateTicTacToe.Move
     | PlayerJoined Player
     | PlayerLeft Player
+    | RoundStarted Int Player
+    | RoundFinished Score
+    | RematchRequested Int Player
     | GameStarted
     | KeepAlive
     | OtherEvent
     | Error String
+
+
+type alias Score =
+    { round : Int, xWins : Int, oWins : Int }
 
 
 type GeneratedGameId
@@ -151,6 +158,11 @@ joinGame serverUrl gameId player =
 leaveGame : Cmd msg
 leaveGame =
     leaveRemoteGame Encode.null
+
+
+requestRematch : Int -> Cmd msg
+requestRematch round =
+    sendGameMessage ("V " ++ String.fromInt round)
 
 
 playMove : Player -> UltimateTicTacToe.Move -> Cmd msg
@@ -296,6 +308,26 @@ messageParser =
         , playerLeftParser
         , gameStartedParser
         , playerMoveParser
+        , Parser.succeed RoundStarted
+            |. Parser.symbol "R "
+            |= Parser.int
+            |. Parser.symbol " "
+            |= playerParser
+            |. Parser.end
+        , Parser.succeed (\round x o -> RoundFinished (Score round x o))
+            |. Parser.symbol "F "
+            |= Parser.int
+            |. Parser.symbol " "
+            |= Parser.int
+            |. Parser.symbol " "
+            |= Parser.int
+            |. Parser.end
+        , Parser.succeed RematchRequested
+            |. Parser.symbol "V "
+            |= Parser.int
+            |. Parser.symbol " "
+            |= playerParser
+            |. Parser.end
         , keepAliveParser
         , errorParser
         ]

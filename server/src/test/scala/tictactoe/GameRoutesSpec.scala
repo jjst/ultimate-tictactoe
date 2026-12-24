@@ -220,6 +220,55 @@ class GameRoutesSpec extends AnyWordSpec with Matchers with Eventually {
         }
       )
 
+    "require both votes, alternate the starter and keep score in the same room" in
+      serve { base =>
+        val url = s"$base/games/valid-existing-game-id/ws"
+        val x = new Client(s"$url/x")
+        x.next() shouldBe "J X"
+        val o = new Client(s"$url/o")
+        def both(message: String): Unit = {
+          x.next() shouldBe message
+          o.next() shouldBe message
+        }
+        def win(first: Client, second: Client, a: String, b: String): Unit =
+          // Take the first three boards in a line. The opponent sends us back
+          // to the current board until it closes, then on to the next one.
+          for (j <- 1 to 3; k <- 1 to 3) {
+            val column = if (j == 3) 3 else 2
+            val move = s"M $a 1 $j $column $k"
+            first.send(move)
+            both(move)
+            if (j != 3 || k != 3) {
+              val next = if (k == 3) j + 1 else j
+              val reply = s"M $b $column $k 1 $next"
+              second.send(reply)
+              both(reply)
+            }
+          }
+        try {
+          both("J O")
+          both("S")
+          x.send("V 1")
+          win(x, o, "X", "O")
+          both("F 1 1 0")
+          x.send("V 1")
+          both("V 1 X")
+          x.send("V 1")
+          o.send("V 1")
+          both("R 2 O")
+          win(o, x, "O", "X")
+          both("F 2 1 1")
+          x.send("V 1")
+          x.send("V 2")
+          both("V 2 X")
+          o.send("V 2")
+          both("R 3 X")
+        } finally {
+          x.close()
+          o.close()
+        }
+      }
+
     "keep players connected while they think" in
       serve(
         idleTimeout = 1.second,
