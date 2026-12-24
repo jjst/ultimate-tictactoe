@@ -465,13 +465,21 @@ button.menu-item:active {
 
 /* Appears once the last move is drawn, with the active board. */
 .target {
-  fill: var(--x);
+  fill: none;
   fill-opacity: 0.16;
-  animation: target-anim 0.3s 0.5s both;
+}
+
+.target.x {
+  fill: var(--x);
 }
 
 .target.o {
   fill: var(--o);
+}
+
+.target.x,
+.target.o {
+  animation: target-anim 0.3s 0.5s both;
 }
 
 /* Phones held sideways: put the seats beside the board. */

@@ -583,6 +583,8 @@ ensureTargets { x, o } game =
                 (Query.findAll [ class "target", class player ] >> Query.count (Expect.equal count))
     in
     game
+        -- Always there: otherwise, all the marks of a small board play their animation again.
+        |> ProgramTest.ensureView (Query.findAll [ class "target" ] >> Query.count (Expect.equal 9))
         |> ensure "x" x
         |> ensure "o" o
 

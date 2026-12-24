@@ -259,12 +259,11 @@ renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToe
                 maybeGhost
 
         target =
-            case ( boardIsOutOfPlay, playingAs ) of
-                ( False, Just _ ) ->
-                    [ viewTarget model.currentPlayer ]
+            if boardIsOutOfPlay || playingAs == Nothing then
+                Nothing
 
-                _ ->
-                    []
+            else
+                Just model.currentPlayer
 
         renderedBoard =
             TicTacToe.render (\cellCoords -> f { boardCoords = coords, cellCoords = cellCoords }) ghost ticTacToeBoard
@@ -291,7 +290,7 @@ renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToe
                 "active-board"
 
         group =
-            g [] (target ++ [ g [ class boardClass ] [ renderedBoard ] ] ++ winningMark)
+            g [] ([ viewTarget target, g [ class boardClass ] [ renderedBoard ] ] ++ winningMark)
     in
     group
         |> SvgUtils.scale (1.0 / 3.0)
@@ -300,11 +299,19 @@ renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToe
 
 {-| Tints a small board where the given player may play. It fills the whole square, up
 to the middle of the thick lines, which are drawn over it.
+
+It is there even without a player. Adding or removing it would make Elm draw the
+small board again, and replay the animations of all its marks.
+
 -}
-viewTarget : Player -> Svg msg
-viewTarget player =
+viewTarget : Maybe Player -> Svg msg
+viewTarget maybePlayer =
+    let
+        color =
+            maybePlayer |> Maybe.map (Player.toString >> String.toLower) |> Maybe.withDefault ""
+    in
     rect
-        [ class (String.toLower ("target " ++ Player.toString player))
+        [ class ("target " ++ color)
         , width (String.fromInt Sizes.boardSize)
         , height (String.fromInt Sizes.boardSize)
         ]
