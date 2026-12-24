@@ -222,13 +222,15 @@ fromServer message =
 
 
 {-| Check how many small boards are in play, and won by X, in the tutorial's picture.
+Those in play have the color of the player whose turn it is.
 -}
-ensurePicture : { inPlay : Int, wonByX : Int } -> Game -> Game
-ensurePicture { inPlay, wonByX } =
+ensurePicture : { inPlay : Int, turn : String, wonByX : Int } -> Game -> Game
+ensurePicture { inPlay, turn, wonByX } =
     ProgramTest.ensureView
         (Query.find [ class "tutorial-board" ]
             >> Expect.all
                 [ Query.findAll [ class "active-board" ] >> Query.count (Expect.equal inPlay)
+                , Query.findAll [ class "target", class turn ] >> Query.count (Expect.equal inPlay)
                 , Query.findAll [ class "animated-meta-cross" ] >> Query.count (Expect.equal wonByX)
                 ]
         )
@@ -315,17 +317,17 @@ tests =
                 \_ ->
                     start ""
                         |> ProgramTest.clickButton "How to play"
-                        |> ensurePicture { inPlay = 1, wonByX = 2 }
+                        |> ensurePicture { inPlay = 1, turn = "x", wonByX = 2 }
                         |> ProgramTest.advanceTime 1300
-                        |> ensurePicture { inPlay = 0, wonByX = 3 }
+                        |> ensurePicture { inPlay = 0, turn = "o", wonByX = 3 }
                         |> ProgramTest.clickButton "Next"
-                        |> ensurePicture { inPlay = 9, wonByX = 0 }
+                        |> ensurePicture { inPlay = 9, turn = "x", wonByX = 0 }
                         |> ProgramTest.advanceTime 1300
-                        |> ensurePicture { inPlay = 1, wonByX = 0 }
+                        |> ensurePicture { inPlay = 1, turn = "o", wonByX = 0 }
                         |> ProgramTest.clickButton "Next"
-                        |> ensurePicture { inPlay = 1, wonByX = 1 }
+                        |> ensurePicture { inPlay = 1, turn = "o", wonByX = 1 }
                         |> ProgramTest.advanceTime 1300
-                        |> ensurePicture { inPlay = 8, wonByX = 1 }
+                        |> ensurePicture { inPlay = 8, turn = "x", wonByX = 1 }
                         |> ProgramTest.clickButton "Got it!"
                         |> ProgramTest.expectViewHas [ text "1 Player vs AI" ]
             , test "can go back to the previous page, and to the menu" <|
