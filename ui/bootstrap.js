@@ -65,12 +65,11 @@ app.ports.copyLink.subscribe(copyLink);
 
 app.ports.shareLink.subscribe(async function (link) {
   try {
-    // Messaging apps send the text with the link. Others, such as email, use the
-    // title as well. The text may end up before or after the link, or on its own.
+    // The link is part of the text: when it is passed as "url", some browsers and
+    // apps keep only the link and drop the text.
     await navigator.share({
       title: "Ultimate Tic-Tac-Toe",
-      text: "Think you can beat me at Ultimate Tic-Tac-Toe? ❌⭕ Join my game!",
-      url: link,
+      text: `Think you can beat me at Ultimate Tic-Tac-Toe? ❌⭕ Join my game! ${link}`,
     });
   } catch (err) {
     // An "AbortError" means that the player closed the share menu.
