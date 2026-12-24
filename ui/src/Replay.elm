@@ -116,19 +116,17 @@ viewControls : GameState -> Model -> Html Msg
 viewControls game model =
     let
         control label icon attributes =
-            button (HA.class "replay-button" :: HA.attribute "aria-label" label :: attributes) [ icon ]
+            button (HA.class "menu-item" :: HA.attribute "aria-label" label :: attributes) [ icon ]
     in
     div [ HA.class "seats replay", HA.attribute "role" "group", HA.attribute "aria-label" "Replay" ]
-        [ div [ HA.class "replay-buttons" ]
-            [ control "Previous move" Icon.previous [ onClick PressedPrevious, HA.disabled (model.position == 0) ]
-            , if model.isPlaying then
-                control "Pause" Icon.pause [ onClick PressedPause ]
+        [ control "Previous move" Icon.previous [ onClick PressedPrevious, HA.disabled (model.position == 0) ]
+        , if model.isPlaying then
+            control "Pause" Icon.pause [ HA.class "primary", onClick PressedPause ]
 
-              else
-                control "Play" Icon.play [ onClick PressedPlay ]
-            , control "Next move" Icon.next [ onClick PressedNext ]
-            ]
+          else
+            control "Play" Icon.play [ HA.class "primary", onClick PressedPlay ]
+        , control "Next move" Icon.next [ onClick PressedNext ]
         , div [ HA.class "replay-position" ]
             [ text (String.fromInt model.position ++ " / " ++ String.fromInt (List.length game.moves)) ]
-        , button [ HA.class "replay-button replay-close", onClick PressedClose ] [ text "Result" ]
+        , button [ HA.class "menu-item", onClick PressedClose ] [ text "Result" ]
         ]

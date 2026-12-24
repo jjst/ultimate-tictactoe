@@ -659,8 +659,11 @@ button.menu-item:active {
 .result-links button.menu-item {
   padding-inline: 4px;
   color: inherit;
-  font-size: clamp(0.75rem, 3.6vmin, 1rem);
   background: #eaf0fb;
+}
+
+.result-actions button.menu-item {
+  font-size: clamp(0.75rem, 3.6vmin, 1rem);
 }
 
 .result-actions > button:first-of-type {
@@ -761,67 +764,60 @@ button.menu-item:active {
 
 /* The controls of a replay take the place of the seats, so that the board stays put. */
 .replay {
-  align-items: center;
-  justify-content: space-between;
-  color: #4a5a78;
-  font-weight: 650;
+  gap: 8px;
+  padding-bottom: 6px;
 }
 
-.replay-buttons {
-  display: flex;
+.replay button.menu-item {
+  width: auto;
+  min-width: 46px;
+  min-height: 0;
+  padding: 0 12px;
+}
+
+.replay button.menu-item:disabled {
+  color: #8591aa;
+  cursor: default;
+  filter: none;
+}
+
+.replay .menu-item > .icon {
+  position: static;
+  display: block;
+  margin: auto;
 }
 
 .replay-position {
+  flex: 1;
+  align-self: center;
+  color: #4a5a78;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
-}
-
-.replay-button {
-  display: grid;
-  place-items: center;
-  min-width: 48px;
-  min-height: 44px;
-  font: inherit;
-  font-weight: 700;
-  color: #264dcc;
-  cursor: pointer;
-  background: none;
-  border: 0;
-  border-radius: 10px;
-  touch-action: manipulation;
-}
-
-.replay-button:disabled {
-  color: #b4bdce;
-  cursor: default;
-}
-
-.replay-button:focus-visible {
-  outline: 3px solid #e37625;
-  outline-offset: -3px;
-}
-
-.replay-button.replay-close {
-  padding: 0 14px;
-  background: #eaf0fb;
-}
-
-.replay .icon {
-  width: 26px;
-  height: 26px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .replay-board {
   pointer-events: none;
 }
 
+/* Beside the board: the three controls, then the position, then the way out. */
 @media (height < 30rem) and (width >= 34rem) {
   .replay {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
     height: auto;
-    gap: 10px;
+    padding: 0 8px 0 0;
+  }
+
+  .replay button.menu-item {
+    min-width: 0;
+    min-height: 46px;
+    padding: 0;
+  }
+
+  .replay-position,
+  .replay button.menu-item:last-child {
+    grid-column: 1 / -1;
   }
 }
