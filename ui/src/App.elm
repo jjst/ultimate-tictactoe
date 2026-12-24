@@ -857,7 +857,9 @@ viewSeat { board, currentPlayer } maybeOpponent player =
 viewOpponentAway : Player -> Html Msg
 viewOpponentAway opponent =
     div [ HA.class "notice" ]
-        [ viewWaiting (Player.toString opponent ++ " lost the connection. Waiting for them...") ]
+        [ viewWaiting ("Waiting for " ++ Player.toString opponent ++ " to reconnect")
+        , button [ HA.class "leave", onClick RequestedMainMenu ] [ text "Leave" ]
+        ]
 
 
 viewMark : Player -> Html Msg
