@@ -165,6 +165,20 @@ button.menu-item:active {
   animation: waiting-anim 1s ease-in-out infinite alternate;
 }
 
+/* Leaves the board visible, unlike a window. */
+.notice {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 10px 18px;
+  transform: translateX(-50%);
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 4px 20px #132a4c33;
+}
+
 @keyframes waiting-anim {
   from {
     opacity: 0.2;
