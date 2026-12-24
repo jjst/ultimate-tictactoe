@@ -21,12 +21,10 @@ init initialCell =
 -- VIEW
 
 
-grid : Int -> Svg a
-grid cellSize =
-    let
-        offset =
-            round (toFloat cellSize / 20)
-    in
+{-| The lines stop at the given distance from the edges of the board.
+-}
+grid : Int -> Int -> Svg a
+grid offset cellSize =
     g [ gridStyle ]
         [ line [ x1 (String.fromInt cellSize), y1 (String.fromInt offset), x2 (String.fromInt cellSize), y2 (String.fromInt (3 * cellSize - offset)) ] []
         , line [ x1 (String.fromInt (2 * cellSize)), y1 (String.fromInt offset), x2 (String.fromInt (2 * cellSize)), y2 (String.fromInt (3 * cellSize - offset)) ] []
@@ -89,4 +87,4 @@ svgView owner svgViewCell board =
                 _ ->
                     []
     in
-    g [] ([ cells, grid Sizes.cellSize ] ++ st)
+    g [] ([ cells, grid Sizes.smallBoardMargin Sizes.cellSize ] ++ st)

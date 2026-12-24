@@ -242,7 +242,7 @@ svgView f playingAs ({ board, currentPlayer } as model) =
                 _ ->
                     []
     in
-    g [] ([ cells, grid Sizes.cellSize ] ++ st)
+    g [] ([ cells, grid 15 Sizes.cellSize ] ++ st)
 
 
 renderTicTacToeBoard : (Move -> msg) -> Maybe Player -> Maybe Player -> GameState -> Coords -> TicTacToeBoard -> Svg msg
@@ -297,8 +297,8 @@ renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToe
         |> SvgUtils.translate (toFloat (T3.toInt i * Sizes.cellSize)) (toFloat (T3.toInt j * Sizes.cellSize))
 
 
-{-| Tints a small board where the given player may play. It fills the whole square, up
-to the middle of the thick lines, which are drawn over it.
+{-| Tints a small board where the given player may play. It stops where
+the lines of the small board do.
 
 It is there even without a player. Adding or removing it would make Elm draw the
 small board again, and replay the animations of all its marks.
@@ -309,11 +309,19 @@ viewTarget maybePlayer =
     let
         color =
             maybePlayer |> Maybe.map (Player.toString >> String.toLower) |> Maybe.withDefault ""
+
+        margin =
+            String.fromInt Sizes.smallBoardMargin
+
+        size =
+            String.fromInt (Sizes.boardSize - 2 * Sizes.smallBoardMargin)
     in
     rect
         [ class ("target " ++ color)
-        , width (String.fromInt Sizes.boardSize)
-        , height (String.fromInt Sizes.boardSize)
+        , x margin
+        , y margin
+        , width size
+        , height size
         ]
         []
 

@@ -11,3 +11,10 @@ cellSize =
 boardSize : Int
 boardSize =
     cellSize * 3
+
+
+{-| The space left around a small board, between its lines and the thick ones.
+-}
+smallBoardMargin : Int
+smallBoardMargin =
+    24
