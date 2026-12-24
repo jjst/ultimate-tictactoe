@@ -1,6 +1,7 @@
 port module GameServer exposing (..)
 
 import Board
+import Clock
 import GameId
 import Http
 import Json.Encode as Encode
@@ -40,6 +41,7 @@ type RemoteGameEvent
     | RoundFinished Score
     | RematchRequested Int Player
     | GameStarted
+    | ClockRead { x : Int, o : Int, running : Maybe Player }
     | KeepAlive
     | OtherEvent
     | Error String
@@ -113,18 +115,35 @@ isHealthy result =
     result == Ok ()
 
 
-createGame : (CreateGameResult -> msg) -> ServerUrl -> GameId.GameId -> Cmd msg
-createGame f serverUrl gameId =
+createGame : (CreateGameResult -> msg) -> ServerUrl -> GameId.GameId -> Clock.Pace -> Cmd msg
+createGame f serverUrl gameId pace =
     Http.request
         { method = "PUT"
         , headers = []
-        , url = serverUrl ++ "/games/" ++ gameId
+        , url = createGameUrl serverUrl gameId pace
         , body = Http.emptyBody
         , expect = Http.expectWhatever (parseResponse gameId)
         , timeout = Nothing
         , tracker = Nothing
         }
         |> Cmd.map f
+
+
+createGameUrl : ServerUrl -> GameId.GameId -> Clock.Pace -> String
+createGameUrl serverUrl gameId pace =
+    let
+        clock =
+            case pace of
+                Clock.Unlimited ->
+                    ""
+
+                Clock.Blitz ->
+                    "?clock=blitz"
+
+                Clock.Bullet ->
+                    "?clock=bullet"
+    in
+    serverUrl ++ "/games/" ++ gameId ++ clock
 
 
 parseResponse : GameId.GameId -> Result Http.Error () -> CreateGameResult
@@ -327,6 +346,14 @@ messageParser =
             |= Parser.int
             |. Parser.symbol " "
             |= playerParser
+            |. Parser.end
+        , Parser.succeed (\x o running -> ClockRead { x = x, o = o, running = running })
+            |. Parser.symbol "T "
+            |= Parser.int
+            |. Parser.symbol " "
+            |= Parser.int
+            |. Parser.symbol " "
+            |= Parser.oneOf [ Parser.map Just playerParser, Parser.succeed Nothing |. Parser.symbol "-" ]
             |. Parser.end
         , keepAliveParser
         , errorParser

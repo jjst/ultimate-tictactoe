@@ -10,6 +10,8 @@ object InputMessage {
   case class JoinGame(gameId: GameId, player: Player) extends InputMessage
   case class LeaveGame(gameId: GameId, player: Player) extends InputMessage
   case class RequestRematch(gameId: GameId, player: Player, round: Int) extends InputMessage
+  // Ends the round if a player has run out of time
+  case class CheckClock(gameId: GameId) extends InputMessage
   case class PlayMove(gameId: GameId, move: Move) extends InputMessage
 }
 
@@ -40,6 +42,9 @@ object OutputMessage {
   case class RoundFinished(round: Int, xWins: Int, oWins: Int, target: Option[Player] = None)
       extends OutputMessage {
     override def forPlayer(p: Player): Boolean = target.forall(_ == p)
+  }
+  case class ClockRead(clock: ChessClock) extends OutputMessage {
+    override def forPlayer(p: Player): Boolean = true
   }
   case class RematchRequested(round: Int, player: Player) extends OutputMessage {
     override def forPlayer(p: Player): Boolean = true

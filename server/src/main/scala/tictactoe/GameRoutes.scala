@@ -7,7 +7,7 @@ import org.http4s.dsl.Http4sDsl
 import org.http4s.server.websocket.WebSocketBuilder2
 import org.http4s.websocket.WebSocketFrame
 import org.http4s.websocket.WebSocketFrame.{Close, Text}
-import org.http4s.{HttpRoutes, Response}
+import org.http4s.{HttpRoutes, Request, Response}
 import tictactoe.GameServerState.{AlreadyExists, GameDoesNotExist, SlotTaken, TooManyGames}
 import tictactoe.Models._
 import tictactoe.TextCodecs._
@@ -20,6 +20,8 @@ class GameRoutes[F[_]: Async](
     ws: WebSocketBuilder2[F],
     pingEvery: FiniteDuration = 20.seconds
 ) extends Http4sDsl[F] {
+  private object PaceParam extends OptionalQueryParamDecoderMatcher[String]("clock")
+
   // A game has at most 81 moves, shared by two players.
   private val MaxMessages = 500L
 
@@ -29,17 +31,10 @@ class GameRoutes[F[_]: Async](
       case GET -> Root / "health" =>
         Ok()
 
-      case request @ PUT -> Root / "games" / gameId if isValidGameId(gameId) =>
-        limits
-          .allowNewGame(limits.visitor(request))
-          .ifM(
-            games.createGame(gameId).flatMap {
-              case Right(_)            => Created()
-              case Left(AlreadyExists) => Conflict()
-              case Left(TooManyGames)  => ServiceUnavailable()
-            },
-            TooManyRequests()
-          )
+      case request @ PUT -> Root / "games" / gameId :? PaceParam(pace) if isValidGameId(gameId) =>
+        val timePerPlayer = pace.flatMap(ChessClock.paces.get)
+        if (pace.nonEmpty && timePerPlayer.isEmpty) BadRequest()
+        else createGame(request, gameId, timePerPlayer)
       // Bind a WebSocket connection for a user
       case request @ GET -> Root / "games" / gameId / "ws" / p =>
         parsePlayer(p) match {
@@ -57,6 +52,22 @@ class GameRoutes[F[_]: Async](
             NotFound()
         }
     }
+
+  private def createGame(
+      request: Request[F],
+      gameId: GameId,
+      timePerPlayer: Option[FiniteDuration]
+  ): F[Response[F]] =
+    limits
+      .allowNewGame(limits.visitor(request))
+      .ifM(
+        games.createGame(gameId, timePerPlayer).flatMap {
+          case Right(_)            => Created()
+          case Left(AlreadyExists) => Conflict()
+          case Left(TooManyGames)  => ServiceUnavailable()
+        },
+        TooManyRequests()
+      )
 
   private def parsePlayer(str: String): Option[Player] =
     str.toLowerCase match {

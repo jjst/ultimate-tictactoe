@@ -21,6 +21,14 @@ npx serve@14.2.4 -s . -l tcp://127.0.0.1:8000
 
 Open http://127.0.0.1:8000 for single-player or local multiplayer.
 
+### Time limits
+
+Choose **Blitz** (5 minutes) or **Bullet** (1 minute) in the main menu to
+play with chess clocks. Each player has that time for all their moves in a
+round and loses when it runs out. Clocks start after the first move.
+The choice applies to local, AI and online games. In an online game, the player
+who creates it chooses.
+
 ## Multiplayer server
 
 The Scala server handles remote games over HTTP and WebSockets.
@@ -59,6 +67,20 @@ Only offer a rematch after receiving `F`. The server ignores early, duplicate
 and stale votes. When a player rejoins after round one, the server sends
 `R` before replaying the current moves to that player. It also sends `F` if
 the round ended. The existing `S` message still means both players are present.
+
+### Online time limits
+
+`PUT /games/<id>?clock=blitz` or `?clock=bullet` creates a game with a
+time limit. The server keeps the time, so a client cannot give itself more.
+
+| Direction | Message | Meaning |
+| --- | --- | --- |
+| Server to both | `T <x> <o> <running>` | Milliseconds left for each player, then the player whose clock is running, or `-`. A player at 0 has lost the round. |
+
+The server sends `T` after each move, when a player joins or leaves, and
+when a round starts. If the time runs out, `F` follows with the new score.
+The clock of a player who leaves on their turn keeps running. While their opponent
+is away, a player cannot move, so their clock stops.
 
 ### Deploy to Cloud Run
 

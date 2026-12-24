@@ -8,6 +8,7 @@ Tests can inspect these values, which is not possible with a `Cmd`.
 
 import AI
 import Browser.Navigation as Nav
+import Clock
 import GameId exposing (GameId)
 import GameServer
 import Invitation
@@ -15,6 +16,7 @@ import Player exposing (Player)
 import Process
 import Random
 import Task
+import Time
 import UltimateTicTacToe
 
 
@@ -23,11 +25,12 @@ type Effect msg
     | Batch (List (Effect msg))
     | ReplaceUrl String
     | Sleep Float msg
+    | Tick Float (Time.Posix -> msg)
     | GetAIMove AI.Difficulty UltimateTicTacToe.GameState (Maybe UltimateTicTacToe.Move -> msg)
     | GetRandomMove UltimateTicTacToe.GameState (Maybe UltimateTicTacToe.Move -> msg)
     | GenerateGameId (GameId -> msg)
     | CheckServer GameServer.ServerUrl (Bool -> msg)
-    | CreateGame GameServer.ServerUrl GameId (GameServer.CreateGameResult -> msg)
+    | CreateGame GameServer.ServerUrl GameId Clock.Pace (GameServer.CreateGameResult -> msg)
     | JoinGame GameServer.ServerUrl GameId Player
     | RequestRematch Int
     | LeaveGame
@@ -51,6 +54,9 @@ perform key effect =
         Sleep milliseconds msg ->
             Process.sleep milliseconds |> Task.perform (\_ -> msg)
 
+        Tick milliseconds toMsg ->
+            Process.sleep milliseconds |> Task.andThen (\_ -> Time.now) |> Task.perform toMsg
+
         GetAIMove difficulty gameState toMsg ->
             AI.nextMove toMsg difficulty gameState
 
@@ -63,8 +69,8 @@ perform key effect =
         CheckServer serverUrl toMsg ->
             GameServer.checkHealth toMsg serverUrl
 
-        CreateGame serverUrl gameId toMsg ->
-            GameServer.createGame toMsg serverUrl gameId
+        CreateGame serverUrl gameId pace toMsg ->
+            GameServer.createGame toMsg serverUrl gameId pace
 
         JoinGame serverUrl gameId player ->
             GameServer.joinGame serverUrl gameId player
