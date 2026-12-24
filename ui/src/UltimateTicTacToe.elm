@@ -271,16 +271,8 @@ svgView f playingAs ({ board, currentPlayer } as model) =
 
         st =
             case ( winningRow boardOwner board, winner board ) of
-                ( Just ( first, _, last ), Just theWinner ) ->
-                    case theWinner of
-                        Left Player.O ->
-                            [ strikeThrough "red" Sizes.cellSize first last ]
-
-                        Left Player.X ->
-                            [ strikeThrough "blue" Sizes.cellSize first last ]
-
-                        _ ->
-                            []
+                ( Just ( first, _, last ), Just (Left player) ) ->
+                    [ strikeThrough player Sizes.cellSize first last ]
 
                 _ ->
                     []

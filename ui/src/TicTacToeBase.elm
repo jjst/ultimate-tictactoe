@@ -33,27 +33,33 @@ grid offset cellSize =
         ]
 
 
-strikeThrough : String -> Int -> Coords -> Coords -> Svg a
-strikeThrough color cellSize ( i1, j1 ) ( i2, j2 ) =
+{-| Crosses out three marks in a row, from the outer edge of the first to that of the last.
+The outline keeps it apart from the marks, which have the same color.
+-}
+strikeThrough : Player -> Int -> Coords -> Coords -> Svg a
+strikeThrough player cellSize ( i1, j1 ) ( i2, j2 ) =
     let
-        -- Extend both ends along the winning row, including reverse diagonals.
+        -- The ends are two cells apart, or none. Marks reach 0.4 cells from their center.
         endpoint start finish =
             let
                 offset =
-                    (T3.toFloat start - T3.toFloat finish) * 0.025
+                    (T3.toFloat start - T3.toFloat finish) * 0.2
             in
             (T3.toFloat start + 0.5 + offset) * toFloat cellSize |> String.fromFloat
+
+        stroke name =
+            line
+                [ class name
+                , SA.pathLength "1"
+                , x1 (endpoint i1 i2)
+                , y1 (endpoint j1 j2)
+                , x2 (endpoint i2 i1)
+                , y2 (endpoint j2 j1)
+                ]
+                []
     in
-    line
-        [ SA.strokeWidth "10"
-        , SA.stroke color
-        , class "animated-stroke"
-        , x1 (endpoint i1 i2)
-        , y1 (endpoint j1 j2)
-        , x2 (endpoint i2 i1)
-        , y2 (endpoint j2 j1)
-        ]
-        []
+    g [ class ("animated-stroke " ++ String.toLower (Player.toString player)) ]
+        [ stroke "outline", stroke "ink" ]
 
 
 gridStyle : Attribute msg
@@ -73,16 +79,8 @@ svgView owner svgViewCell board =
 
         st =
             case ( winningRow owner board, winner owner board ) of
-                ( Just ( first, _, last ), Just winner ) ->
-                    case winner of
-                        Left Player.O ->
-                            [ strikeThrough "red" Sizes.cellSize first last ]
-
-                        Left Player.X ->
-                            [ strikeThrough "blue" Sizes.cellSize first last ]
-
-                        _ ->
-                            []
+                ( Just ( first, _, last ), Just (Left player) ) ->
+                    [ strikeThrough player Sizes.cellSize first last ]
 
                 _ ->
                     []

@@ -341,6 +341,38 @@ button.menu-item:active {
   animation-fill-mode: forwards;
 }
 
+/* Lines are 1 long here, whatever their direction. The dash starts further back than its
+   round end, which would show as a dot. */
+@keyframes stroke-anim {
+  from {
+    stroke-dashoffset: 1.1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animated-stroke line {
+  stroke-width: 24;
+  stroke-linecap: round;
+  stroke-dasharray: 1 2;
+  animation: stroke-anim 0.25s 0.45s ease-out both;
+}
+
+.animated-stroke .outline {
+  stroke: white;
+  stroke-width: 48;
+}
+
+.animated-stroke.x .ink {
+  stroke: var(--x);
+}
+
+.animated-stroke.o .ink {
+  stroke: var(--o);
+}
+
 @keyframes circle-anim {
   0% {
     stroke-dasharray: 0 20000;
@@ -377,24 +409,6 @@ button.menu-item:active {
 .animated-cross line:nth-child(2) {
   animation-name: cross-anim;
   animation-delay: 0.3s;
-  animation-duration: 0.3s;
-  animation-fill-mode: forwards;
-  stroke-dasharray: 0 20000;
-}
-
-@keyframes stroke-anim {
-  0% {
-    stroke-dasharray: 0 20000;
-  }
-
-  100% {
-    stroke-dasharray: 900 20000;
-  }
-}
-
-.animated-stroke {
-  animation-name: stroke-anim;
-  animation-delay: 0.5s;
   animation-duration: 0.3s;
   animation-fill-mode: forwards;
   stroke-dasharray: 0 20000;
@@ -446,6 +460,11 @@ button.menu-item:active {
   animation-delay: 0.6s;
   animation-duration: 0.3s;
   animation-fill-mode: both;
+}
+
+/* Leave the time to see the winning row before it fades. */
+.inactive-board:has(.animated-stroke) {
+  animation-delay: 0.85s;
 }
 
 /* Show the marks already drawn, as if their animations had ended. Once the last move
@@ -611,9 +630,7 @@ button.menu-item:active {
   }
 }
 
-.game:has(.result) > svg > g > .animated-stroke {
-  stroke-linecap: round;
-  stroke-width: 16;
+.game:has(.result) > svg > g > .animated-stroke line {
   animation-delay: 0.9s;
   animation-duration: 0.45s;
 }
@@ -777,7 +794,7 @@ button.menu-item:active {
 @media (prefers-reduced-motion: reduce) {
   .game:has(.result) *,
   .game:has(.result) > svg *,
-  .game:has(.result) > svg > g > .animated-stroke {
+  .game:has(.result) > svg > g > .animated-stroke line {
     transition: none;
     animation-delay: 0s;
     animation-duration: 1ms;

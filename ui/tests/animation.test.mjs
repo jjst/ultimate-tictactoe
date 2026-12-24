@@ -11,7 +11,7 @@ import { JSDOM } from "jsdom";
 // when others are added before them, which replays the animation of old marks.
 
 const marks =
-  ".animated-cross, .animated-circle, .animated-meta-cross, .animated-meta-circle";
+  ".animated-cross, .animated-circle, .animated-meta-cross, .animated-meta-circle, .animated-stroke";
 let program;
 
 before(() => {
