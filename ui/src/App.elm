@@ -287,14 +287,18 @@ handle msg ({ gameState, gameSettings } as model) =
             chooseGameMode gameMode model
 
         ChoseMainMenuOption WatchTutorial ->
-            ( { model | gameSettings = ViewingTutorial Tutorial.init }
-            , Effect.None
-            )
+            Tutorial.init TutorialMsg
+                |> Tuple.mapFirst (\tutorial -> { model | gameSettings = ViewingTutorial tutorial })
 
         TutorialMsg message ->
-            ( { model | gameSettings = ViewingTutorial (Tutorial.update message) }
-            , Effect.None
-            )
+            case model.gameSettings of
+                ViewingTutorial tutorial ->
+                    Tutorial.update TutorialMsg message tutorial
+                        |> Tuple.mapFirst (\newTutorial -> { model | gameSettings = ViewingTutorial newTutorial })
+
+                _ ->
+                    -- Closed before the last move was played
+                    ( model, Effect.None )
 
         ChoseDifficulty difficulty ->
             chooseDifficulty difficulty model

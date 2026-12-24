@@ -414,9 +414,9 @@ button.menu-item:active {
   animation-fill-mode: both;
 }
 
-/* Drawn as if their animation had already ended. */
-.settled,
-.settled-marks * {
+/* Show the marks already drawn, as if their animations had ended. Once the last move
+   is played they really have, so only that move is animated. */
+.before-last-move * {
   animation-delay: -1s !important;
 }
 

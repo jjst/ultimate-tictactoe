@@ -94,20 +94,14 @@ performMoveFor player ( x, y ) board =
 -- VIEW
 
 
-{-| Marks that were already on the previous board, if there is one, are not animated.
--}
-render : Maybe TicTacToeBoard -> (Move -> msg) -> Maybe Player -> TicTacToeBoard -> Svg msg
-render previous f maybePlayer ttt =
-    TicTacToeBase.svgView identity (svgViewCell previous maybePlayer) ttt
+render : (Move -> msg) -> Maybe Player -> TicTacToeBoard -> Svg msg
+render f maybePlayer ttt =
+    TicTacToeBase.svgView identity (svgViewCell maybePlayer) ttt
         |> Svg.map f
 
 
-svgViewCell : Maybe TicTacToeBoard -> Maybe Player -> Board.Coords -> Cell.Cell -> Svg Move
-svgViewCell previous maybePlayer ( i, j ) cell =
-    let
-        settled =
-            (previous |> Maybe.andThen (Board.get ( i, j ))) /= Nothing
-    in
-    Cell.svgView { settled = settled } maybePlayer cell ( i, j )
+svgViewCell : Maybe Player -> Board.Coords -> Cell.Cell -> Svg Move
+svgViewCell maybePlayer ( i, j ) cell =
+    Cell.svgView maybePlayer cell ( i, j )
         |> SvgUtils.scale (toFloat Sizes.cellSize / 100.0)
         |> SvgUtils.translate (toFloat (T3.toInt i * Sizes.cellSize)) (toFloat (T3.toInt j * Sizes.cellSize))

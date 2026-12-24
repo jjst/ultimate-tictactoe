@@ -4,10 +4,10 @@ module Tutorial exposing (Model, Msg, init, update, view)
 -}
 
 import Board
+import Effect exposing (Effect)
 import Html exposing (Html, button, div, p, text)
 import Html.Attributes as HA
 import Html.Events exposing (onClick)
-import Html.Keyed
 import Sizes
 import Svg
 import Svg.Attributes as SA
@@ -20,28 +20,55 @@ import Window
 -- MODEL
 
 
-type Model
+{-| Each page opens just before the last move of its picture, then plays it.
+-}
+type alias Model =
+    { page : Page
+    , lastMovePlayed : Bool
+    }
+
+
+type Page
     = Goal
     | NextBoard
     | FreeChoice
 
 
 type Msg
-    = GoTo Model
+    = GoTo Page
+    | PlayLastMove Page
 
 
-init : Model
-init =
-    Goal
+init : (Msg -> msg) -> ( Model, Effect msg )
+init toMsg =
+    open toMsg Goal
+
+
+{-| The pause lets the player see the position first. It must be longer than the
+animations of the marks: the style sheet skips them until the last move is played.
+-}
+open : (Msg -> msg) -> Page -> ( Model, Effect msg )
+open toMsg page =
+    ( { page = page, lastMovePlayed = False }
+    , Effect.Sleep 1300 (toMsg (PlayLastMove page))
+    )
 
 
 
 -- UPDATE
 
 
-update : Msg -> Model
-update (GoTo page) =
-    page
+update : (Msg -> msg) -> Msg -> Model -> ( Model, Effect msg )
+update toMsg msg model =
+    case msg of
+        GoTo page ->
+            open toMsg page
+
+        PlayLastMove page ->
+            -- The player may have changed page meanwhile
+            ( { model | lastMovePlayed = model.lastMovePlayed || page == model.page }
+            , Effect.None
+            )
 
 
 
@@ -105,22 +132,22 @@ play =
 -- VIEW
 
 
-type alias Page =
+type alias Contents =
     { title : String
     , moveCount : Int
     , highlightLastMove : Bool
     , illustration : String
     , paragraphs : List String
-    , back : ( String, Maybe Model )
-    , next : ( String, Maybe Model )
+    , back : ( String, Maybe Page )
+    , next : ( String, Maybe Page )
     }
 
 
 {-| A button without a page to go to closes the tutorial.
 -}
-pageContents : Model -> Page
-pageContents model =
-    case model of
+pageContents : Page -> Contents
+pageContents page =
+    case page of
         Goal ->
             { title = "The goal"
             , moveCount = List.length exampleGame
@@ -165,7 +192,7 @@ view : { toMsg : Msg -> msg, onClose : msg } -> Model -> Html msg
 view { toMsg, onClose } model =
     let
         page =
-            pageContents model
+            pageContents model.page
 
         viewButton ( label, destination ) =
             button
@@ -176,10 +203,11 @@ view { toMsg, onClose } model =
     in
     Window.show page.title
         [ HA.class "tutorial" ]
-        [ -- Keyed, so that the last move is played again on each page
-          Html.Keyed.node "div"
-            [ HA.class "tutorial-board" ]
-            [ ( page.title, viewIllustration page |> Html.map toMsg ) ]
+        [ div
+            [ HA.class "tutorial-board"
+            , HA.classList [ ( "before-last-move", not model.lastMovePlayed ) ]
+            ]
+            [ viewIllustration model.lastMovePlayed page |> Html.map toMsg ]
         , div [ HA.class "tutorial-text", HA.attribute "aria-live" "polite" ]
             (List.map (\paragraph -> p [] [ text paragraph ]) page.paragraphs)
         , div [ HA.class "tutorial-buttons" ]
@@ -189,20 +217,21 @@ view { toMsg, onClose } model =
         ]
 
 
-viewIllustration : Page -> Html Msg
-viewIllustration page =
+viewIllustration : Bool -> Contents -> Html Msg
+viewIllustration lastMovePlayed page =
     let
         moves =
-            List.take page.moveCount exampleGame
+            if lastMovePlayed then
+                List.take page.moveCount exampleGame
 
-        before =
-            play (List.take (page.moveCount - 1) exampleGame)
+            else
+                List.take (page.moveCount - 1) exampleGame
 
         size =
             String.fromInt Sizes.boardSize
 
         highlight =
-            if page.highlightLastMove then
+            if page.highlightLastMove && lastMovePlayed then
                 moves |> List.reverse |> List.take 1 |> List.map viewHighlight
 
             else
@@ -214,7 +243,7 @@ viewIllustration page =
         , HA.attribute "aria-label" page.illustration
         ]
         -- Clicks never get here: the style sheet turns them off
-        (UltimateTicTacToe.svgViewAfter before (always (GoTo init)) (play moves) :: highlight)
+        (UltimateTicTacToe.svgView (always (GoTo Goal)) Nothing (play moves) :: highlight)
 
 
 viewHighlight : Move -> Svg.Svg msg
