@@ -197,7 +197,7 @@ finishedRemoteGame : Game
 finishedRemoteGame =
     remoteMoves
         |> List.foldl fromServer startedRemoteGame
-        |> ProgramTest.ensureViewHas [ text "O wins! Replay:" ]
+        |> ProgramTest.ensureViewHas [ text "You win!" ]
 
 
 startedRemoteGame : Game
@@ -302,8 +302,9 @@ tests =
                     start ""
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> takeFirstCell 50
-                        |> ProgramTest.ensureViewHas [ text "wins! Replay:" ]
-                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.ensureViewHas [ text "O wins!" ]
+                        |> ProgramTest.ensureViewHasNot [ text "2 Players (local)" ]
+                        |> ProgramTest.clickButton "Play again"
                         |> emptyCells 81
             ]
         , describe "The tutorial"
@@ -363,12 +364,13 @@ tests =
                         |> List.foldl (<|) (start "")
                         |> ProgramTest.ensureViewHasNot remoteOption
                         |> ProgramTest.expectHttpRequests "GET" (serverUrl ++ "/health") (List.length >> Expect.equal 0)
-            , test "is checked again when a game ends" <|
+            , test "is checked again when returning to the menu after a game" <|
                 \_ ->
                     start ""
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> takeFirstCell 50
+                        |> ProgramTest.clickButton "Main menu"
                         |> serverIsDown
                         |> ProgramTest.expectViewHasNot remoteOption
             , test "is checked again when leaving an invitation that failed" <|
@@ -386,6 +388,7 @@ tests =
                     start ""
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> takeFirstCell 50
+                        |> ProgramTest.clickButton "Main menu"
                         |> ProgramTest.simulateHttpResponseAdvanced "GET" (serverUrl ++ "/health") 1 (Test.Http.httpResponse { statusCode = 200, headers = [], body = "" })
                         |> serverIsDown
                         |> ProgramTest.expectViewHas remoteOption
@@ -448,6 +451,7 @@ tests =
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> takeFirstCell 50
+                        |> ProgramTest.clickButton "Main menu"
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (remote)"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
@@ -469,16 +473,16 @@ tests =
                         |> fromServer "J O"
                         |> ProgramTest.clickButton "Cancel"
                         |> expectDisconnected
-            , test "disconnects when starting another game" <|
+            , test "disconnects when leaving the result screen" <|
                 \_ ->
                     finishedRemoteGame
-                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.clickButton "Main menu"
                         |> expectDisconnected
             , test "keeps showing the result when the opponent leaves" <|
                 \_ ->
                     finishedRemoteGame
                         |> fromServer "L X"
-                        |> ProgramTest.expectViewHas [ text "O wins! Replay:" ]
+                        |> ProgramTest.expectViewHas [ text "You win!" ]
             , test "joins again when the connection is lost, keeping the game" <|
                 \_ ->
                     startedRemoteGame
@@ -524,7 +528,7 @@ tests =
                 \_ ->
                     finishedRemoteGame
                         |> fromServer "E connection closed"
-                        |> ProgramTest.expectViewHas [ text "O wins! Replay:" ]
+                        |> ProgramTest.expectViewHas [ text "You win!" ]
             , test "an invitation link joins as O, then as X if O is taken" <|
                 \_ ->
                     start "?game=ABCD"
