@@ -17,6 +17,7 @@ import GameServer
 import Html exposing (Html, button, div, p, text)
 import Html.Attributes as HA
 import Html.Events exposing (onClick)
+import Icon
 import Invitation
 import Player exposing (..)
 import Sizes
@@ -1028,9 +1029,9 @@ viewChooseDifficultyMenu : Html Msg
 viewChooseDifficultyMenu =
     let
         options =
-            [ button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Easy) ] [ text "Easy" ]
-            , button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Normal) ] [ text "Normal" ]
-            , button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Hard) ] [ text "Hard" ]
+            [ button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Easy) ] [ Icon.level 1, text "Easy" ]
+            , button [ HA.class "menu-item primary", onClick (ChoseDifficulty AI.Normal) ] [ Icon.level 2, text "Normal" ]
+            , button [ HA.class "menu-item", onClick (ChoseDifficulty AI.Hard) ] [ Icon.level 3, text "Hard" ]
             ]
     in
     Window.show "Choose difficulty:" [] options
@@ -1040,16 +1041,16 @@ viewMainMenu : Model -> Html Msg
 viewMainMenu { serverCheck } =
     let
         contents =
-            [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ text "1 Player vs AI" ]
-            , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal)) ] [ text "2 Players (local)" ]
+            [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ Icon.robot, text "1 Player vs AI" ]
+            , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal)) ] [ Icon.people, text "2 Players (local)" ]
             ]
                 ++ (if serverCheck.isUp then
-                        [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersRemote)) ] [ text "2 Players (remote)" ] ]
+                        [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersRemote)) ] [ Icon.globe, text "2 Players (remote)" ] ]
 
                     else
                         []
                    )
-                ++ [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ text "How to play" ] ]
+                ++ [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ Icon.help, text "How to play" ] ]
     in
     Window.show "Ultimate Tic-Tac-Toe" [ HA.class "window-fade-in" ] contents
 

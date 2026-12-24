@@ -105,7 +105,28 @@ button.menu-item {
   touch-action: manipulation;
 }
 
-button.menu-item:first-of-type {
+/* Icons line up on the left. The labels stay centered in the button. */
+button.menu-item:has(> .icon) {
+  position: relative;
+  padding-inline: 42px;
+}
+
+.menu-item > .icon {
+  position: absolute;
+  left: 14px;
+  top: calc(50% - 12px);
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The main button is the first one, unless a later one is marked as such. */
+button.menu-item:first-of-type:not(:where(:has(~ .primary))),
+button.menu-item.primary {
   background: #264dcc;
   color: white;
 }
