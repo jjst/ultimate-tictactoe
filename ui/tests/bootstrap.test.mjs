@@ -167,8 +167,12 @@ test("shares the link with an invitation", async () => {
   const { emit, copied } = start({ share: async (data) => shared.push(data) });
   await emit("share", "https://game.example/?game=ABCD");
   assert.equal(shared.length, 1);
-  assert.equal(shared[0].url, "https://game.example/?game=ABCD");
-  assert.match(shared[0].text, /Join my game/);
+  // Some browsers and apps drop the text when there is also a "url".
+  assert.equal(shared[0].url, undefined);
+  assert.match(
+    shared[0].text,
+    /Join my game! https:\/\/game\.example\/\?game=ABCD$/,
+  );
   assert.deepEqual(copied, []);
 });
 
