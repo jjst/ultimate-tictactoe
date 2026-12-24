@@ -5,7 +5,7 @@
 # Ultimate Tic-tac-toe
 An implementation of [Ultimate Tic-tac-toe](https://mathwithbaddrawings.com/2013/06/16/ultimate-tic-tac-toe/) in your browser, in Elm. Supports singleplayer, as well as local and remote multiplayer modes.
 
-![A Gif showing the gameplay](https://i.imgur.com/VblIjJ4.gif)
+<img src="docs/gameplay.gif" width="480" alt="A two-player game, from the main menu to X winning three small boards in a row">
 
 ## Run the UI
 
