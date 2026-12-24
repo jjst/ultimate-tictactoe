@@ -781,6 +781,7 @@ tests =
                         |> ProgramTest.clickButton "2 Players (remote)"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
                         |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
+                        |> ProgramTest.ensureViewHas [ text "Creating game..." ]
                         |> fromServer "J X"
                         |> ProgramTest.ensureBrowserUrl (Expect.equal "https://game.example/project/?game=ABCD")
                         |> ProgramTest.ensureViewHas [ text invitationLink ]

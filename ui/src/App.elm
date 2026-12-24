@@ -543,7 +543,10 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
             )
 
         RemoteGameCreated GameServer.Success ->
-            joinRemoteGame gameId Player.X model
+            -- Entering our own game is still part of creating it
+            ( { model | gameSettings = Remote2Players gameId player Creating }
+            , withServer model (\url -> Effect.JoinGame url gameId player)
+            )
 
         RemoteGameCreated (GameServer.Problem GameServer.AlreadyExistsError) ->
             ( model
