@@ -443,6 +443,7 @@ tests =
                         |> ProgramTest.clickButton "Share link"
                         |> fromServer "S"
                         |> fromServer "L X"
+                        |> ProgramTest.advanceTime 60000
                         |> ProgramTest.clickButton "Share link"
                         |> ProgramTest.expectOutgoingPortValues "shareLink" Decode.string (Expect.equal [ invitationLink, invitationLink ])
             , test "starts on an empty board after another game" <|
@@ -483,6 +484,33 @@ tests =
                     finishedRemoteGame
                         |> fromServer "L X"
                         |> ProgramTest.expectViewHas [ text "You win!" ]
+            , test "keeps the board in view when the opponent is only away for a moment" <|
+                \_ ->
+                    startedRemoteGame
+                        |> fromServer "M X 1 1 1 1"
+                        |> fromServer "L X"
+                        |> ProgramTest.ensureViewHas [ text "X lost the connection" ]
+                        |> clickEmptyCell "active-board" 0
+                        |> ProgramTest.ensureOutgoingPortValues "sendGameMessage" Decode.string (Expect.equal [])
+                        |> ProgramTest.advanceTime 59000
+                        |> ProgramTest.ensureViewHasNot [ text "Oh no!" ]
+                        |> fromServer "J X"
+                        |> fromServer "S"
+                        |> ProgramTest.advanceTime 60000
+                        |> ensureTurn "O"
+                        |> emptyCells 80
+            , test "waits as long each time the opponent leaves, then offers the link" <|
+                \_ ->
+                    startedRemoteGame
+                        |> fromServer "L X"
+                        |> ProgramTest.advanceTime 15000
+                        |> fromServer "J X"
+                        |> fromServer "S"
+                        |> fromServer "L X"
+                        |> ProgramTest.advanceTime 59000
+                        |> ProgramTest.ensureViewHasNot [ text "Oh no!" ]
+                        |> ProgramTest.advanceTime 1000
+                        |> ProgramTest.expectViewHas [ text "Oh no!", text invitationLink ]
             , test "joins again when the connection is lost, keeping the game" <|
                 \_ ->
                     startedRemoteGame
@@ -511,7 +539,7 @@ tests =
                         |> ProgramTest.done
             , test "gives up if it cannot join again" <|
                 \_ ->
-                    List.repeat 10 (fromServer "E connection closed" >> ProgramTest.advanceTime 3000)
+                    List.repeat 25 (fromServer "E connection closed" >> ProgramTest.advanceTime 3000)
                         |> List.foldl (<|) (startedRemoteGame |> fromServer "E connection closed")
                         |> ProgramTest.ensureViewHas [ text "Reconnecting..." ]
                         |> fromServer "E connection closed"
