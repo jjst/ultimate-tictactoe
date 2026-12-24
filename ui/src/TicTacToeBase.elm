@@ -38,16 +38,22 @@ grid cellSize =
 strikeThrough : String -> Int -> Coords -> Coords -> Svg a
 strikeThrough color cellSize ( i1, j1 ) ( i2, j2 ) =
     let
-        toSvgCoords =
-            \x offset -> (T3.toFloat x + 0.5 + offset) * toFloat cellSize |> String.fromFloat
+        -- Extend both ends along the winning row, including reverse diagonals.
+        endpoint start finish =
+            let
+                offset =
+                    (T3.toFloat start - T3.toFloat finish) * 0.025
+            in
+            (T3.toFloat start + 0.5 + offset) * toFloat cellSize |> String.fromFloat
     in
     line
-        [ SA.style ("stroke-width:10;stroke:" ++ color)
+        [ SA.strokeWidth "10"
+        , SA.stroke color
         , class "animated-stroke"
-        , x1 (toSvgCoords i1 -0.05)
-        , y1 (toSvgCoords j1 -0.05)
-        , x2 (toSvgCoords i2 0.05)
-        , y2 (toSvgCoords j2 0.05)
+        , x1 (endpoint i1 i2)
+        , y1 (endpoint j1 j2)
+        , x2 (endpoint i2 i1)
+        , y2 (endpoint j2 j1)
         ]
         []
 

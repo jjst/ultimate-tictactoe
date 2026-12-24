@@ -166,7 +166,7 @@ emptyCells count =
 ensureTurn : String -> Game -> Game
 ensureTurn player =
     ProgramTest.ensureView
-        (Query.find [ attribute (HA.attribute "role" "status") ]
+        (Query.find [ class "seat", attribute (HA.attribute "aria-current" "true") ]
             >> Query.has [ text player ]
         )
 
@@ -197,7 +197,7 @@ finishedRemoteGame : Game
 finishedRemoteGame =
     remoteMoves
         |> List.foldl fromServer startedRemoteGame
-        |> ProgramTest.ensureViewHas [ text "O wins! Replay:" ]
+        |> ProgramTest.ensureViewHas [ text "You win!" ]
 
 
 startedRemoteGame : Game
@@ -243,6 +243,18 @@ tests =
                         |> ProgramTest.advanceTime 1000
                         |> ensureTurn "X"
                         |> emptyCells 79
+            , test "says when to play and when to wait" <|
+                \_ ->
+                    startGameVsAI
+                        |> ensureSeats { solid = [ "Your turn" ], tinted = [] }
+                        |> ensureTargets { x = 9, o = 0 }
+                        |> clickEmptyCell "active-board" 0
+                        |> ensureSeats { solid = [], tinted = [ "AI is thinking…" ] }
+                        |> ensureTargets { x = 0, o = 1 }
+                        |> ProgramTest.advanceTime 1000
+                        |> ensureSeats { solid = [ "Your turn" ], tinted = [] }
+                        |> ensureTargets { x = 1, o = 0 }
+                        |> ProgramTest.done
             , test "clicking during the AI's turn does not make it skip" <|
                 \_ ->
                     startGameVsAI
@@ -275,13 +287,24 @@ tests =
                         |> clickEmptyCell "active-board" 1
                         |> ensureTurn "X"
                         |> emptyCells 79
+            , test "can both play on their turn" <|
+                \_ ->
+                    start ""
+                        |> ensureTargets { x = 0, o = 0 }
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> ensureSeats { solid = [ "to play" ], tinted = [] }
+                        |> clickEmptyCell "active-board" 0
+                        |> ensureSeats { solid = [ "to play" ], tinted = [] }
+                        |> ensureTargets { x = 0, o = 1 }
+                        |> ProgramTest.done
             , test "can play until the game ends, then start again" <|
                 \_ ->
                     start ""
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> takeFirstCell 50
-                        |> ProgramTest.ensureViewHas [ text "wins! Replay:" ]
-                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.ensureViewHas [ text "O wins!" ]
+                        |> ProgramTest.ensureViewHasNot [ text "2 Players (local)" ]
+                        |> ProgramTest.clickButton "Play again"
                         |> emptyCells 81
             ]
         , describe "The tutorial"
@@ -341,12 +364,13 @@ tests =
                         |> List.foldl (<|) (start "")
                         |> ProgramTest.ensureViewHasNot remoteOption
                         |> ProgramTest.expectHttpRequests "GET" (serverUrl ++ "/health") (List.length >> Expect.equal 0)
-            , test "is checked again when a game ends" <|
+            , test "is checked again when returning to the menu after a game" <|
                 \_ ->
                     start ""
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> takeFirstCell 50
+                        |> ProgramTest.clickButton "Main menu"
                         |> serverIsDown
                         |> ProgramTest.expectViewHasNot remoteOption
             , test "is checked again when leaving an invitation that failed" <|
@@ -364,6 +388,7 @@ tests =
                     start ""
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> takeFirstCell 50
+                        |> ProgramTest.clickButton "Main menu"
                         |> ProgramTest.simulateHttpResponseAdvanced "GET" (serverUrl ++ "/health") 1 (Test.Http.httpResponse { statusCode = 200, headers = [], body = "" })
                         |> serverIsDown
                         |> ProgramTest.expectViewHas remoteOption
@@ -427,6 +452,7 @@ tests =
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> takeFirstCell 50
+                        |> ProgramTest.clickButton "Main menu"
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (remote)"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
@@ -448,16 +474,16 @@ tests =
                         |> fromServer "J O"
                         |> ProgramTest.clickButton "Cancel"
                         |> expectDisconnected
-            , test "disconnects when starting another game" <|
+            , test "disconnects when leaving the result screen" <|
                 \_ ->
                     finishedRemoteGame
-                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.clickButton "Main menu"
                         |> expectDisconnected
             , test "keeps showing the result when the opponent leaves" <|
                 \_ ->
                     finishedRemoteGame
                         |> fromServer "L X"
-                        |> ProgramTest.expectViewHas [ text "O wins! Replay:" ]
+                        |> ProgramTest.expectViewHas [ text "You win!" ]
             , test "keeps the board in view when the opponent is only away for a moment" <|
                 \_ ->
                     startedRemoteGame
@@ -530,13 +556,25 @@ tests =
                 \_ ->
                     finishedRemoteGame
                         |> fromServer "E connection closed"
-                        |> ProgramTest.expectViewHas [ text "O wins! Replay:" ]
+                        |> ProgramTest.expectViewHas [ text "You win!" ]
             , test "an invitation link joins as O, then as X if O is taken" <|
                 \_ ->
                     start "?game=ABCD"
                         |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD O" ])
                         |> fromServer "E closed"
                         |> ProgramTest.expectOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
+            , test "says when to play and when to wait" <|
+                \_ ->
+                    start "?game=ABCD"
+                        |> fromServer "J O"
+                        |> ensureTargets { x = 0, o = 0 }
+                        |> fromServer "S"
+                        |> ensureSeats { solid = [], tinted = [ "Their turn" ] }
+                        |> ensureTargets { x = 9, o = 0 }
+                        |> fromServer "M X 1 1 2 2"
+                        |> ensureSeats { solid = [ "Your turn" ], tinted = [] }
+                        |> ensureTargets { x = 0, o = 1 }
+                        |> ProgramTest.done
             , test "only the active player can move" <|
                 \_ ->
                     start "?game=ABCD"
@@ -546,6 +584,41 @@ tests =
                         |> ProgramTest.expectOutgoingPortValues "sendGameMessage" Decode.string (Expect.equal [])
             ]
         ]
+
+
+{-| Solid seats are for a player who can play here, tinted ones for their opponent.
+-}
+ensureSeats : { solid : List String, tinted : List String } -> Game -> Game
+ensureSeats { solid, tinted } game =
+    let
+        ensure state labels =
+            ProgramTest.ensureView
+                (Query.findAll [ class "seat", class state ]
+                    >> Expect.all
+                        (Query.count (Expect.equal (List.length labels))
+                            :: List.map (\label -> Query.each (Query.has [ text label ])) labels
+                        )
+                )
+    in
+    game
+        |> ensure "can-play" solid
+        |> ensure "opponent-plays" tinted
+
+
+{-| The number of small boards tinted for each player.
+-}
+ensureTargets : { x : Int, o : Int } -> Game -> Game
+ensureTargets { x, o } game =
+    let
+        ensure player count =
+            ProgramTest.ensureView
+                (Query.findAll [ class "target", class player ] >> Query.count (Expect.equal count))
+    in
+    game
+        -- Always there: otherwise, all the marks of a small board play their animation again.
+        |> ProgramTest.ensureView (Query.findAll [ class "target" ] >> Query.count (Expect.equal 9))
+        |> ensure "x" x
+        |> ensure "o" o
 
 
 {-| Play a whole local game, always taking the first free cell in play.

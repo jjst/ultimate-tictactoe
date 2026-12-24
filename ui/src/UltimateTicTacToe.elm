@@ -205,6 +205,9 @@ performMove player ({ boardCoords, cellCoords } as move) ({ board, currentPlayer
 -- VIEW
 
 
+{-| The board, as seen by the given player. Without one, nobody can play on it and it
+does not show whose turn it is.
+-}
 svgView : (Move -> msg) -> Maybe Player -> GameState -> Svg msg
 svgView f playingAs ({ board, currentPlayer } as model) =
     let
@@ -221,7 +224,7 @@ svgView f playingAs ({ board, currentPlayer } as model) =
                         Nothing
 
         cells =
-            g [] (flatten <| indexedMap (renderTicTacToeBoard f ghost model) board)
+            g [] (flatten <| indexedMap (renderTicTacToeBoard f ghost playingAs model) board)
 
         st =
             case ( winningRow boardOwner board, winner board ) of
@@ -242,8 +245,8 @@ svgView f playingAs ({ board, currentPlayer } as model) =
     g [] ([ cells, grid Sizes.cellSize ] ++ st)
 
 
-renderTicTacToeBoard : (Move -> msg) -> Maybe Player -> GameState -> Coords -> TicTacToeBoard -> Svg msg
-renderTicTacToeBoard f maybePlayingAs model (( i, j ) as coords) ticTacToeBoard =
+renderTicTacToeBoard : (Move -> msg) -> Maybe Player -> Maybe Player -> GameState -> Coords -> TicTacToeBoard -> Svg msg
+renderTicTacToeBoard f maybeGhost playingAs model (( i, j ) as coords) ticTacToeBoard =
     let
         boardIsOutOfPlay =
             isOutOfPlay model coords ticTacToeBoard
@@ -253,7 +256,14 @@ renderTicTacToeBoard f maybePlayingAs model (( i, j ) as coords) ticTacToeBoard 
                 Nothing
 
             else
-                maybePlayingAs
+                maybeGhost
+
+        target =
+            if boardIsOutOfPlay || playingAs == Nothing then
+                Nothing
+
+            else
+                Just model.currentPlayer
 
         renderedBoard =
             TicTacToe.render (\cellCoords -> f { boardCoords = coords, cellCoords = cellCoords }) ghost ticTacToeBoard
@@ -280,11 +290,32 @@ renderTicTacToeBoard f maybePlayingAs model (( i, j ) as coords) ticTacToeBoard 
                 "active-board"
 
         group =
-            g [] ([ g [ class boardClass ] [ renderedBoard ] ] ++ winningMark)
+            g [] ([ viewTarget target, g [ class boardClass ] [ renderedBoard ] ] ++ winningMark)
     in
     group
         |> SvgUtils.scale (1.0 / 3.0)
         |> SvgUtils.translate (toFloat (T3.toInt i * Sizes.cellSize)) (toFloat (T3.toInt j * Sizes.cellSize))
+
+
+{-| Tints a small board where the given player may play. It fills the whole square, up
+to the middle of the thick lines, which are drawn over it.
+
+It is there even without a player. Adding or removing it would make Elm draw the
+small board again, and replay the animations of all its marks.
+
+-}
+viewTarget : Maybe Player -> Svg msg
+viewTarget maybePlayer =
+    let
+        color =
+            maybePlayer |> Maybe.map (Player.toString >> String.toLower) |> Maybe.withDefault ""
+    in
+    rect
+        [ class ("target " ++ color)
+        , width (String.fromInt Sizes.boardSize)
+        , height (String.fromInt Sizes.boardSize)
+        ]
+        []
 
 
 isOutOfPlay : GameState -> Coords -> TicTacToeBoard -> Bool

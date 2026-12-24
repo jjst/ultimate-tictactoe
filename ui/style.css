@@ -12,29 +12,42 @@ body {
 }
 
 #window,
-button.menu-item,
-.turn {
+button.menu-item {
   text-transform: uppercase;
 }
 
 .game {
+  --x: #264dcc;
+  --o: #c52535;
   --gutter: clamp(6px, 1.8vmin, 24px);
+  --height: 100vh;
+  --seats: 3rem;
+  --board: min(
+    100vw - 2 * var(--gutter),
+    var(--height) - 2 * var(--gutter) - var(--seats)
+  );
 
-  display: grid;
-  place-items: center;
-  height: 100vh;
-  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: var(--height);
   padding: var(--gutter);
   position: relative;
 }
 
+@supports (height: 100dvh) {
+  .game {
+    --height: 100dvh;
+  }
+}
+
 .game > svg {
   display: block;
-  width: min(100%, calc(100vh - 2 * var(--gutter)));
-  width: min(100%, calc(100dvh - 2 * var(--gutter)));
+  flex: none;
+  width: var(--board);
   aspect-ratio: 1;
   background: white;
-  border-radius: 1.6%;
   box-shadow: 0 3px 20px #142c5012;
   touch-action: manipulation;
   user-select: none;
@@ -321,7 +334,7 @@ button.menu-item:active {
   }
 
   100% {
-    stroke-dasharray: 850 20000;
+    stroke-dasharray: 900 20000;
   }
 }
 
@@ -398,48 +411,288 @@ button.menu-item:active {
   animation-duration: 0.2s;
 }
 
-.window-fade-in.delay {
-  animation-delay: 1.5s;
-}
-
-/* Only use the space outside the square board. */
-.turn {
-  position: absolute;
-  display: none;
-  align-items: center;
-  gap: 0.6em;
-  font-weight: 650;
-  font-size: clamp(1rem, 2.4vmin, 1.35rem);
-}
-
 .turn-mark {
-  color: #264dcc;
-  font-size: 1.55em;
+  color: var(--x);
+  font-size: 1.25em;
   font-weight: 850;
   line-height: 1;
 }
 
-.message .turn-mark {
-  font-size: 1.25em;
-}
-
 .turn-mark.circle {
-  color: #c52535;
+  color: var(--o);
 }
 
-@media (height >= calc(100vw + 8rem)) {
-  .turn {
-    display: flex;
-    top: calc((100% - 100vw) / 4);
-    transform: translateY(-50%);
+/* The seat of the player whose turn it is has their color: solid if you can play,
+   tinted like the board if you are waiting for them. */
+.seats {
+  display: flex;
+  width: var(--board);
+  height: var(--seats);
+}
+
+.seat {
+  --player: var(--x);
+
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  color: #4a5a78;
+  font-size: clamp(1rem, 2.4vmin, 1.25rem);
+  font-weight: 650;
+  white-space: nowrap;
+  transition: background-color 0.2s;
+}
+
+.seat.o {
+  --player: var(--o);
+}
+
+.seat.can-play {
+  color: white;
+  background: var(--player);
+}
+
+.seat.can-play .turn-mark {
+  color: inherit;
+}
+
+.seat.opponent-plays {
+  color: #17243b;
+  background: color-mix(in srgb, var(--player) 16%, white);
+}
+
+@keyframes target-anim {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
   }
 }
 
-@media (width >= calc(100vh + 16rem)) {
-  .turn {
-    display: flex;
+/* Appears once the last move is drawn, with the active board. */
+.target {
+  fill: none;
+  fill-opacity: 0.16;
+}
+
+.target.x {
+  fill: var(--x);
+}
+
+.target.o {
+  fill: var(--o);
+}
+
+.target.x,
+.target.o {
+  animation: target-anim 0.3s 0.5s both;
+}
+
+/* Phones held sideways: put the seats beside the board. */
+@media (height < 30rem) and (width >= 34rem) {
+  .game {
+    --board: min(
+      100vw - 2 * var(--gutter) - 10rem,
+      var(--height) - 2 * var(--gutter)
+    );
+
+    flex-direction: row;
+  }
+
+  .seats {
     flex-direction: column;
-    left: calc((100% - 100dvh) / 4);
-    transform: translateX(-50%);
+    width: 10rem;
+    height: 7rem;
+  }
+}
+
+/* Leave the final board visible between the score and the controls. */
+.game:has(.result) {
+  --final-size: min(91vw, 58dvh);
+  --accent: var(--x);
+
+  background: radial-gradient(ellipse at top, #e1eaff, transparent 70%);
+}
+
+.game:has(.result.circle) {
+  --accent: var(--o);
+
+  background: radial-gradient(ellipse at top, #ffe2e6, transparent 70%);
+}
+
+.game:has(.result.draw) {
+  --accent: #17243b;
+}
+
+.game:has(.result) .seats {
+  display: none;
+}
+
+.game:has(.result) > svg {
+  width: var(--final-size);
+  pointer-events: none;
+  animation: settle-board 450ms 1.25s backwards;
+}
+
+/* Animate the finish once. Subsequent viewport changes reflow immediately. */
+@keyframes settle-board {
+  from {
+    width: var(--board);
+    transform: translate(
+      var(--start-x, 0),
+      var(--start-y, calc(var(--seats) / 2))
+    );
+  }
+}
+
+.game:has(.result) > svg > g > .animated-stroke {
+  stroke-linecap: round;
+  stroke-width: 16;
+  animation-delay: 0.9s;
+  animation-duration: 0.45s;
+}
+
+.result {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  grid-template-rows: 1fr var(--final-size) 1fr;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.outcome {
+  animation: reveal 400ms 1.7s both;
+}
+
+.crown {
+  width: clamp(56px, 11dvh, 104px);
+  display: block;
+  margin: 0 auto 6px;
+  animation: pop 520ms 1.65s both;
+}
+
+.outcome h1 {
+  margin: 0;
+  font-size: clamp(2rem, min(13vw, 7dvh), 5rem);
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: -0.055em;
+  color: var(--accent);
+}
+
+.outcome p {
+  margin: 0.75em 0 0;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  color: #53617b;
+  font-size: clamp(0.7rem, 1.6vmin, 0.95rem);
+}
+
+.result-actions {
+  grid-row: 3;
+  display: grid;
+  gap: 10px;
+  width: min(84vw, 22rem);
+  animation: reveal 300ms 1.85s both;
+}
+
+.result-actions button:first-child {
+  background: var(--accent);
+}
+
+@keyframes reveal {
+  from {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0) rotate(-12deg);
+  }
+
+  65% {
+    transform: scale(1.2) rotate(6deg);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+@media (height < 30rem) and (width >= 34rem) {
+  .game:has(.result) {
+    --start-x: 5rem;
+    --start-y: 0;
+  }
+}
+
+@media (orientation: landscape) {
+  .game:has(.result) {
+    --final-size: min(55vw, 86dvh);
+    --offset: min(20vw, 15rem);
+  }
+
+  .game:has(.result) > svg {
+    transform: translateX(calc(-1 * var(--offset)));
+  }
+
+  .result {
+    left: calc(50% + var(--final-size) / 2 - var(--offset));
+    width: calc(2 * var(--offset));
+    grid-template-rows: auto auto;
+    align-content: center;
+    gap: clamp(14px, 6dvh, 48px);
+  }
+
+  .outcome h1 {
+    font-size: min(6vw, 10dvh, 4.5rem);
+  }
+
+  .result-actions {
+    grid-row: 2;
+    width: 82%;
+  }
+}
+
+@media (orientation: portrait) and (height < 560px) {
+  .game:has(.result) {
+    --final-size: 52dvh;
+  }
+
+  .crown {
+    display: none;
+  }
+
+  .result-actions {
+    grid-template-columns: 1fr 1fr;
+    width: 94%;
+  }
+
+  .result-actions button {
+    font-size: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game:has(.result) *,
+  .game:has(.result) > svg *,
+  .game:has(.result) > svg > g > .animated-stroke {
+    animation-delay: 0s;
+    animation-duration: 1ms;
   }
 }
