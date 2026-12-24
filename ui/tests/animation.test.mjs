@@ -34,12 +34,23 @@ function start(t) {
     url: "https://game.example/",
     runScripts: "outside-only",
   });
-  t.after(() => window.close());
-  window.setTimeout = (callback) => setTimeout(callback, 0);
-  window.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+  // The game behind the menu never stops by itself.
+  let isClosed = false;
+  t.after(() => {
+    isClosed = true;
+    window.close();
+  });
+  const runSoon = (callback) => setTimeout(() => isClosed || callback(), 0);
+  window.setTimeout = runSoon;
+  window.requestAnimationFrame = runSoon;
   window.eval(program);
   window.Elm.Main.init({
-    flags: { basePath: "/", remotePlayServerUrl: null, canShare: false },
+    flags: {
+      basePath: "/",
+      remotePlayServerUrl: null,
+      canShare: false,
+      reducedMotion: false,
+    },
   });
   return window;
 }
@@ -87,6 +98,22 @@ test("only new marks are drawn, with two players on one screen", async (t) => {
   const window = start(t);
   await choose(window, "2 Players (local)");
   await playWholeGame(window);
+});
+
+test("only new marks are drawn, behind the menu", async (t) => {
+  const window = start(t);
+  const { document } = window;
+  let previous = [];
+  let moves = 0;
+  while (moves < 8) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const current = [...document.querySelectorAll(marks)];
+    if (current.length === previous.length) continue;
+    const redrawn = previous.filter((mark) => !current.includes(mark)).length;
+    assert.equal(redrawn, 0, `move ${moves} drew ${redrawn} old marks again`);
+    previous = current;
+    moves++;
+  }
 });
 
 test("only new marks are drawn, against the AI", async (t) => {
