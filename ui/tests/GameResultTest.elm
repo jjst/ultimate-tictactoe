@@ -12,7 +12,7 @@ import UltimateTicTacToe
 
 result : Winner -> Mode String -> Query.Single String
 result winner mode =
-    GameResult.view winner UltimateTicTacToe.init.board mode "menu"
+    GameResult.view { onReplay = "replay", onClose = "menu" } winner UltimateTicTacToe.init.board mode
         |> Query.fromHtml
 
 
@@ -44,7 +44,10 @@ tests =
         , test "Servers without rematch support offer a return to the menu" <|
             \_ ->
                 result (Left X) (Online O Nothing GameResult.NoAction)
-                    |> Query.find [ tag "button" ]
-                    |> Event.simulate Event.click
-                    |> Event.expect "menu"
+                    |> Expect.all
+                        [ Query.findAll [ tag "button" ] >> Query.count (Expect.equal 2)
+                        , Query.find [ tag "button", containing [ text "Main menu" ] ]
+                            >> Event.simulate Event.click
+                            >> Event.expect "menu"
+                        ]
         ]

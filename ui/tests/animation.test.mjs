@@ -95,3 +95,27 @@ test("only new marks are drawn, against the AI", async (t) => {
   await choose(window, "Easy");
   await playWholeGame(window);
 });
+
+test("only new marks are drawn, when stepping through a replay", async (t) => {
+  const window = start(t);
+  const { document } = window;
+  await choose(window, "2 Players (local)");
+  await playWholeGame(window);
+  await choose(window, "Watch replay");
+  await click(window, document.querySelector('[aria-label="Pause"]'));
+  let previous = [...document.querySelectorAll(marks)];
+  let steps = 0;
+  for (;;) {
+    const next = document.querySelector('[aria-label="Next move"]');
+    if (!next) break;
+    await click(window, next);
+    steps++;
+    const current = new Set(document.querySelectorAll(marks));
+    const redrawn = previous.filter((mark) => !current.has(mark)).length;
+    // The last step also brings the result screen back
+    assert.equal(redrawn, 0, `step ${steps} drew ${redrawn} old marks again`);
+    assert.ok(current.size > previous.length, `step ${steps} drew no mark`);
+    previous = [...current];
+  }
+  assert.ok(steps > 8, `the replay stopped after ${steps} steps`);
+});

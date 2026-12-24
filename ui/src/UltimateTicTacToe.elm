@@ -1,4 +1,4 @@
-module UltimateTicTacToe exposing (GameState, Move, UltimateTicTacToeBoard, boardOwner, fromString, init, isValidMove, moveIsInCurrentBoard, performMove, performMoveFor, renderTicTacToeBoard, svgView, transpose, winner)
+module UltimateTicTacToe exposing (GameState, Move, UltimateTicTacToeBoard, boardOwner, fromString, init, isValidMove, moveIsInCurrentBoard, performMove, performMoveFor, renderTicTacToeBoard, rewind, svgView, transpose, winner)
 
 import Board exposing (..)
 import Cell
@@ -26,6 +26,7 @@ type alias GameState =
     { board : UltimateTicTacToeBoard
     , currentPlayer : Player
     , currentBoardCoords : Maybe Board.Coords
+    , moves : List Move -- Latest first
     }
 
 
@@ -40,6 +41,7 @@ init =
     { board = T3.fill (T3.fill TicTacToe.init)
     , currentPlayer = X
     , currentBoardCoords = Nothing
+    , moves = []
     }
 
 
@@ -101,6 +103,7 @@ fromString player currentBoardCoords str =
                 { board = b
                 , currentBoardCoords = currentBoardCoords
                 , currentPlayer = player
+                , moves = []
                 }
             )
 
@@ -195,10 +198,29 @@ performMove player ({ boardCoords, cellCoords } as move) ({ board, currentPlayer
 
             else
                 Nothing
+        , moves = move :: model.moves
         }
 
     else
         model
+
+
+{-| The game as it was after the given number of moves.
+-}
+rewind : Int -> GameState -> GameState
+rewind count { currentPlayer, moves } =
+    let
+        starter =
+            if modBy 2 (List.length moves) == 0 then
+                currentPlayer
+
+            else
+                opponent currentPlayer
+    in
+    moves
+        |> List.reverse
+        |> List.take count
+        |> List.foldl (\move state -> performMove state.currentPlayer move state) { init | currentPlayer = starter }
 
 
 
