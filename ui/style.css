@@ -588,7 +588,15 @@ button.menu-item:active {
   animation: reveal 300ms 1.85s both;
 }
 
-.result-actions button:first-child {
+.rematch-status {
+  display: grid;
+  place-items: center;
+  font-size: clamp(0.75rem, 2vmin, 1rem);
+  font-weight: 750;
+  min-height: 46px;
+}
+
+.result-actions button:first-of-type {
   background: var(--accent);
 }
 

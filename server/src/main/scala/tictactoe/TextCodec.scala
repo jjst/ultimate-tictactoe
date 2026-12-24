@@ -2,7 +2,7 @@ package tictactoe
 
 import com.typesafe.scalalogging.LazyLogging
 import tictactoe.Models.{Coords, Move, Player}
-import tictactoe.OutputMessage.{GameStarted, KeepAlive, MovePlayed, PlayerJoined, PlayerLeft}
+import tictactoe.OutputMessage._
 
 trait TextEncoder[T] {
   def encode(t: T): String
@@ -56,11 +56,14 @@ object TextCodecs extends LazyLogging {
 
   implicit val outputMessageEncoder: TextEncoder[OutputMessage] = new TextEncoder[OutputMessage] {
     override def encode(m: OutputMessage): String = m match {
-      case KeepAlive           => "K"
-      case PlayerJoined(p)     => s"J ${Text.encode(p)}"
-      case PlayerLeft(p)       => s"L ${Text.encode(p)}"
-      case GameStarted         => "S"
-      case MovePlayed(move, _) => "M " + moveEncoder.encode(move)
+      case RoundStarted(n, starter, _) => s"R $n ${Text.encode(starter)}"
+      case RoundFinished(n, x, o, _)   => s"F $n $x $o"
+      case RematchRequested(n, p)      => s"V $n ${Text.encode(p)}"
+      case KeepAlive                   => "K"
+      case PlayerJoined(p)             => s"J ${Text.encode(p)}"
+      case PlayerLeft(p)               => s"L ${Text.encode(p)}"
+      case GameStarted                 => "S"
+      case MovePlayed(move, _)         => "M " + moveEncoder.encode(move)
     }
   }
 }

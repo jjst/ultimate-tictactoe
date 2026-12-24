@@ -75,14 +75,21 @@ class GameRoutes[F[_]: Async](
         case Right(connection) =>
           val input = incoming
             .takeWhile(!_.isInstanceOf[Close])
-            .collect { case Text(text, _) =>
-              tictactoe.Text.decode[Move](text.drop(1).trim)
-            }
+            .collect { case Text(text, _) => text }
             .evalMap {
-              case Right(move) if move.player == player => connection.play(move).as(true)
-              case _                                    => false.pure[F]
+              case text if text.startsWith("M ") =>
+                tictactoe.Text.decode[Move](text.drop(2)) match {
+                  case Right(move) if move.player == player => connection.play(move).as(true)
+                  case _                                    => false.pure[F]
+                }
+              case text if text.startsWith("V ") =>
+                text.drop(2).toIntOption.filter(_ > 0) match {
+                  case Some(round) => connection.requestRematch(round).as(true)
+                  case None        => false.pure[F]
+                }
+              case _ => false.pure[F]
             }
-            // The UI never sends anything else, nor this many moves: hang up.
+            // Bound input per connection, even across multiple rounds.
             .takeWhile(identity)
             .take(MaxMessages)
             .drain

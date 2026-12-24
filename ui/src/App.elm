@@ -55,6 +55,8 @@ type alias Model =
     , gameSettings : GameSettings
     , serverCheck : ServerCheck
     , invitation : Invitation.Status
+    , result : Maybe GameServer.Score
+    , requestedBy : Maybe Player
     }
 
 
@@ -106,6 +108,8 @@ init conf url =
             , gameSettings = NotYetSelected
             , serverCheck = { number = 0, isUp = False }
             , invitation = Invitation.NotCopied
+            , result = Nothing
+            , requestedBy = Nothing
             }
     in
     case UrlUtils.gameId conf.basePath url of
@@ -133,6 +137,7 @@ type Msg
     | ChoseMainMenuOption MainMenuOption
     | TutorialMsg Tutorial.Msg
     | ChoseDifficulty AI.Difficulty
+    | RequestedRematch Int
     | RequestedMainMenu
     | CheckedServer { number : Int, retries : Int } Bool
     | RetriedServerCheck { number : Int, retries : Int }
@@ -251,8 +256,20 @@ handle msg ({ gameState, gameSettings } as model) =
                     , cmd
                     )
 
+        RequestedRematch round ->
+            case ( gameSettings, model.result ) of
+                ( Remote2Players _ player InProgress, Just score ) ->
+                    if round == score.round && model.requestedBy /= Just player then
+                        ( model, Effect.RequestRematch round )
+
+                    else
+                        ( model, Effect.None )
+
+                _ ->
+                    ( model, Effect.None )
+
         RequestedMainMenu ->
-            ( { model | gameSettings = NotYetSelected, gameState = UltimateTicTacToe.init, invitation = Invitation.NotCopied }
+            ( { model | gameSettings = NotYetSelected, result = Nothing, requestedBy = Nothing, gameState = UltimateTicTacToe.init, invitation = Invitation.NotCopied }
             , Effect.ReplaceUrl model.baseUrl.path
             )
 
@@ -450,18 +467,10 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
                     )
 
                 _ ->
-                    if UltimateTicTacToe.winner model.gameState.board /= Nothing then
-                        -- The game is over, keep showing the result
-                        ( model
-                        , Effect.None
-                        )
-
-                    else
-                        -- Hosts may limit how long a connection lasts, and phones
-                        -- drop it when they sleep. The server still has the game.
-                        ( { model | gameSettings = Remote2Players gameId player (Reconnecting { retries = 10 }) }
-                        , withServer model (\url -> Effect.JoinGame url gameId player)
-                        )
+                    -- Rejoin even after a win, so we can still agree on a rematch.
+                    ( { model | gameSettings = Remote2Players gameId player (Reconnecting { retries = 10 }), requestedBy = Nothing }
+                    , withServer model (\url -> Effect.JoinGame url gameId player)
+                    )
 
         RetriedJoin ->
             case gameSettings of
@@ -478,7 +487,7 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
         RemoteGameReceivedEvent (GameServer.PlayerJoined p) ->
             if p == player then
                 -- We successfully joined the game! The server now sends all its moves.
-                ( { model | gameSettings = Remote2Players gameId player WaitingForPlayers, gameState = UltimateTicTacToe.init }
+                ( { model | gameSettings = Remote2Players gameId player WaitingForPlayers, gameState = UltimateTicTacToe.init, result = Nothing, requestedBy = Nothing }
                 , Effect.ReplaceUrl (Url.toString (UrlUtils.gameUrl model.baseUrl gameId))
                 )
 
@@ -489,17 +498,33 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
                 )
 
         RemoteGameReceivedEvent (GameServer.PlayerLeft _) ->
-            if UltimateTicTacToe.winner model.gameState.board /= Nothing then
-                -- The game is over, keep showing the result
-                ( model
+            ( { model | gameSettings = Remote2Players gameId player PlayerDisconnected, requestedBy = Nothing }
+            , Effect.None
+            )
+
+        RemoteGameReceivedEvent (GameServer.RoundFinished score) ->
+            ( { model | result = Just score, requestedBy = Nothing }, Effect.None )
+
+        RemoteGameReceivedEvent (GameServer.RematchRequested round p) ->
+            if Maybe.map .round model.result == Just round then
+                ( { model | requestedBy = Just p }, Effect.None )
+
+            else
+                ( model, Effect.None )
+
+        RemoteGameReceivedEvent (GameServer.RoundStarted round starter) ->
+            let
+                empty =
+                    UltimateTicTacToe.init
+            in
+            -- A rejoining player receives this before the moves and GameStarted.
+            if gameSettings == Remote2Players gameId player WaitingForPlayers || Maybe.map .round model.result == Just (round - 1) then
+                ( { model | gameState = { empty | currentPlayer = starter }, result = Nothing, requestedBy = Nothing }
                 , Effect.None
                 )
 
             else
-                -- Oh no, a player disconnected
-                ( { model | gameSettings = Remote2Players gameId player PlayerDisconnected }
-                , Effect.None
-                )
+                ( model, Effect.None )
 
         RemoteGameReceivedEvent GameServer.GameStarted ->
             ( { model | gameSettings = Remote2Players gameId player InProgress }
@@ -632,6 +657,14 @@ viewMainElements ({ gameState, gameSettings } as model) =
             viewGameState gameSettings gameState
 
         maybeMenu =
+            case UltimateTicTacToe.winner gameState.board of
+                Just winner ->
+                    Just (GameResult.view winner gameState.board (resultMode model) RequestedMainMenu)
+
+                Nothing ->
+                    menu
+
+        menu =
             case gameSettings of
                 ViewingTutorial tutorial ->
                     Just (Tutorial.view { toMsg = TutorialMsg, onClose = RequestedMainMenu } tutorial)
@@ -661,15 +694,14 @@ viewMainElements ({ gameState, gameSettings } as model) =
                     Just (viewMainMenu model)
 
                 _ ->
-                    UltimateTicTacToe.winner gameState.board
-                        |> Maybe.map (\winner -> GameResult.view winner gameState.board (resultMode gameSettings) RequestedMainMenu)
+                    Nothing
     in
     [ viewSeats model
     , gameBoardView
     ]
         ++ (case maybeMenu of
-                Just menu ->
-                    [ menu ]
+                Just overlay ->
+                    [ overlay ]
 
                 Nothing ->
                     []
@@ -681,17 +713,47 @@ showsMainMenu model =
     model.gameSettings == NotYetSelected
 
 
-resultMode : GameSettings -> GameResult.Mode Msg
-resultMode settings =
-    case settings of
+resultMode : Model -> GameResult.Mode Msg
+resultMode model =
+    case model.gameSettings of
         LocalVsAI (Playing difficulty) ->
             soloResult difficulty
 
         LocalVsAI (WaitingForAI difficulty) ->
             soloResult difficulty
 
-        Remote2Players _ player _ ->
-            GameResult.Online player
+        Remote2Players _ player state ->
+            let
+                action =
+                    case ( state, model.result ) of
+                        ( InProgress, Just score ) ->
+                            case model.requestedBy of
+                                Nothing ->
+                                    GameResult.Offer "Rematch" (RequestedRematch score.round)
+
+                                Just p ->
+                                    if p == player then
+                                        GameResult.Status "Waiting for opponent…"
+
+                                    else
+                                        GameResult.Offer "Accept rematch" (RequestedRematch score.round)
+
+                        ( PlayerDisconnected, _ ) ->
+                            GameResult.Status "Opponent left"
+
+                        ( Reconnecting _, _ ) ->
+                            GameResult.Status "Reconnecting…"
+
+                        ( RemoteError _, _ ) ->
+                            GameResult.Status "Connection lost"
+
+                        ( WaitingForPlayers, _ ) ->
+                            GameResult.Status "Waiting for opponent…"
+
+                        _ ->
+                            GameResult.NoAction
+            in
+            GameResult.Online player model.result action
 
         _ ->
             GameResult.Local (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal))
