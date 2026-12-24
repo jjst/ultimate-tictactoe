@@ -12,6 +12,7 @@ import Browser
 import Effect exposing (Effect)
 import GameId
 import GameMode
+import GameResult
 import GameServer
 import Html exposing (Html, button, div, p, text)
 import Html.Attributes as HA
@@ -251,7 +252,7 @@ handle msg ({ gameState, gameSettings } as model) =
                     )
 
         RequestedMainMenu ->
-            ( { model | gameSettings = NotYetSelected, invitation = Invitation.NotCopied }
+            ( { model | gameSettings = NotYetSelected, gameState = UltimateTicTacToe.init, invitation = Invitation.NotCopied }
             , Effect.ReplaceUrl model.baseUrl.path
             )
 
@@ -449,7 +450,7 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
                     )
 
                 _ ->
-                    if showsMainMenu model then
+                    if UltimateTicTacToe.winner model.gameState.board /= Nothing then
                         -- The game is over, keep showing the result
                         ( model
                         , Effect.None
@@ -488,7 +489,7 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
                 )
 
         RemoteGameReceivedEvent (GameServer.PlayerLeft _) ->
-            if showsMainMenu model then
+            if UltimateTicTacToe.winner model.gameState.board /= Nothing then
                 -- The game is over, keep showing the result
                 ( model
                 , Effect.None
@@ -656,12 +657,12 @@ viewMainElements ({ gameState, gameSettings } as model) =
                 Remote2Players gameId _ PlayerDisconnected ->
                     Just (viewPlayerDisconnectedMenu model gameId)
 
-                _ ->
-                    if showsMainMenu model then
-                        Just (viewMainMenu model)
+                NotYetSelected ->
+                    Just (viewMainMenu model)
 
-                    else
-                        Nothing
+                _ ->
+                    UltimateTicTacToe.winner gameState.board
+                        |> Maybe.map (\winner -> GameResult.view winner gameState.board (resultMode gameSettings) RequestedMainMenu)
     in
     [ viewSeats model
     , gameBoardView
@@ -675,35 +676,42 @@ viewMainElements ({ gameState, gameSettings } as model) =
            )
 
 
-{-| The main menu appears at the start, and again when a game is over.
--}
 showsMainMenu : Model -> Bool
-showsMainMenu { gameState, gameSettings } =
+showsMainMenu model =
+    model.gameSettings == NotYetSelected
+
+
+resultMode : GameSettings -> GameResult.Mode Msg
+resultMode settings =
+    case settings of
+        LocalVsAI (Playing difficulty) ->
+            soloResult difficulty
+
+        LocalVsAI (WaitingForAI difficulty) ->
+            soloResult difficulty
+
+        Remote2Players _ player _ ->
+            GameResult.Online player
+
+        _ ->
+            GameResult.Local (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal))
+
+
+soloResult : AI.Difficulty -> GameResult.Mode Msg
+soloResult difficulty =
     let
-        isGameOver =
-            UltimateTicTacToe.winner gameState.board /= Nothing
+        label =
+            case difficulty of
+                AI.Easy ->
+                    "Easy"
+
+                AI.Normal ->
+                    "Normal"
+
+                AI.Hard ->
+                    "Hard"
     in
-    case gameSettings of
-        NotYetSelected ->
-            True
-
-        ViewingTutorial _ ->
-            False
-
-        LocalVsAI ChoosingDifficulty ->
-            False
-
-        LocalVsAI _ ->
-            isGameOver
-
-        Local2Players ->
-            isGameOver
-
-        Remote2Players _ _ InProgress ->
-            isGameOver
-
-        Remote2Players _ _ _ ->
-            False
+    GameResult.Solo label (ChoseDifficulty difficulty)
 
 
 type Opponent
@@ -915,29 +923,8 @@ viewChooseDifficultyMenu =
 
 
 viewMainMenu : Model -> Html Msg
-viewMainMenu { gameState, gameSettings, serverCheck } =
+viewMainMenu { serverCheck } =
     let
-        maybeWinner =
-            if gameSettings == NotYetSelected then
-                Nothing
-
-            else
-                UltimateTicTacToe.winner gameState.board
-
-        title =
-            case maybeWinner of
-                Nothing ->
-                    "Ultimate Tic-Tac-Toe"
-
-                Just (Right Draw) ->
-                    "It's a draw! Replay:"
-
-                Just (Left X) ->
-                    "X wins! Replay:"
-
-                Just (Left O) ->
-                    "O wins! Replay:"
-
         contents =
             [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ text "1 Player vs AI" ]
             , button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal)) ] [ text "2 Players (local)" ]
@@ -949,15 +936,8 @@ viewMainMenu { gameState, gameSettings, serverCheck } =
                         []
                    )
                 ++ [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ text "How to play" ] ]
-
-        containerClass =
-            if maybeWinner == Nothing then
-                "window-fade-in"
-
-            else
-                "window-fade-in delay"
     in
-    Window.show title [ HA.class containerClass ] contents
+    Window.show "Ultimate Tic-Tac-Toe" [ HA.class "window-fade-in" ] contents
 
 
 viewGameState : GameSettings -> UltimateTicTacToe.GameState -> Html Msg
