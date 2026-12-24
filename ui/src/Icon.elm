@@ -1,7 +1,8 @@
-module Icon exposing (globe, help, level, people, robot)
+module Icon exposing (globe, help, level, next, pause, people, play, previous, robot)
 
-{-| Line icons for the menus, on a 24 by 24 grid. They take the color of the text and
-are hidden from screen readers, since the text next to them says it all.
+{-| Line icons for the menus and the replay, on a 24 by 24 grid. They take the color of the text and
+are hidden from screen readers, since the text next to them or the label of their button
+says it all.
 -}
 
 import Html.Attributes as HA
@@ -40,6 +41,26 @@ help =
         [ circle [ SA.cx "12", SA.cy "12", SA.r "9.5" ] []
         , path [ SA.d "M9 9.3a3 3 0 0 1 6 .2c0 2-3 2.4-3 4.2M12 17.2v.1" ] []
         ]
+
+
+play : Svg msg
+play =
+    icon [ path [ SA.d "M7 4.5v15l12-7.5z", SA.fill "currentColor" ] [] ]
+
+
+pause : Svg msg
+pause =
+    icon [ path [ SA.d "M8 5v14M16 5v14", SA.strokeWidth "4" ] [] ]
+
+
+previous : Svg msg
+previous =
+    icon [ path [ SA.d "M15 5l-7 7 7 7" ] [] ]
+
+
+next : Svg msg
+next =
+    icon [ path [ SA.d "M9 5l7 7-7 7" ] [] ]
 
 
 {-| Three bars, of which the given number are filled.

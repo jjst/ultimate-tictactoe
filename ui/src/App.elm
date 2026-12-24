@@ -20,6 +20,7 @@ import Html.Events exposing (onClick)
 import Icon
 import Invitation
 import Player exposing (..)
+import Replay
 import Sizes
 import Svg exposing (svg)
 import Svg.Attributes as SA
@@ -56,6 +57,7 @@ type alias Model =
     , gameSettings : GameSettings
     , serverCheck : ServerCheck
     , invitation : Invitation.Status
+    , replay : Maybe Replay.Model
     , result : Maybe GameServer.Score
     , requestedBy : Maybe Player
     , departures : Int -- How many times an opponent has left
@@ -111,6 +113,7 @@ init conf url =
             , gameSettings = NotYetSelected
             , serverCheck = { number = 0, isUp = False }
             , invitation = Invitation.NotCopied
+            , replay = Nothing
             , result = Nothing
             , requestedBy = Nothing
             , departures = 0
@@ -141,6 +144,8 @@ type Msg
     | ChoseMainMenuOption MainMenuOption
     | TutorialMsg Tutorial.Msg
     | ChoseDifficulty AI.Difficulty
+    | RequestedReplay
+    | ReplayMsg Replay.Msg
     | RequestedRematch Int
     | RequestedMainMenu
     | CheckedServer { number : Int, retries : Int } Bool
@@ -170,7 +175,7 @@ update : Msg -> Model -> ( Model, Effect Msg )
 update msg model =
     let
         ( handledModel, effect ) =
-            handle msg model
+            handle msg model |> Tuple.mapFirst (stopOutdatedReplay model)
 
         ( newModel, check ) =
             if showsMainMenu handledModel && not (showsMainMenu model) then
@@ -188,6 +193,18 @@ update msg model =
                 Effect.None
     in
     ( newModel, Effect.Batch [ leave, effect, check ] )
+
+
+{-| Go back to the result when the opponent asks for a rematch, and leave the replay when
+another round starts or the server sends the moves again.
+-}
+stopOutdatedReplay : Model -> Model -> Model
+stopOutdatedReplay before after =
+    if after.gameState /= before.gameState || after.requestedBy /= before.requestedBy then
+        { after | replay = Nothing }
+
+    else
+        after
 
 
 handle : Msg -> Model -> ( Model, Effect Msg )
@@ -266,6 +283,20 @@ handle msg ({ gameState, gameSettings } as model) =
                     ( { model | gameState = newState }
                     , cmd
                     )
+
+        RequestedReplay ->
+            Replay.init ReplayMsg
+                |> Tuple.mapFirst (\replay -> { model | replay = Just replay })
+
+        ReplayMsg message ->
+            case model.replay of
+                Just replay ->
+                    Replay.update ReplayMsg gameState message replay
+                        |> Tuple.mapFirst (\newReplay -> { model | replay = newReplay })
+
+                Nothing ->
+                    -- Closed while waiting for the next move
+                    ( model, Effect.None )
 
         RequestedRematch round ->
             case ( gameSettings, model.result ) of
@@ -690,7 +721,19 @@ view model =
 
 
 viewMainElements : Model -> List (Html Msg)
-viewMainElements ({ gameState, gameSettings } as model) =
+viewMainElements model =
+    case model.replay of
+        Just replay ->
+            [ Replay.viewControls model.gameState replay |> Html.map ReplayMsg
+            , viewBoard [ SA.class "replay-board" ] (Replay.view ReplayMsg model.gameState replay)
+            ]
+
+        Nothing ->
+            viewGame model
+
+
+viewGame : Model -> List (Html Msg)
+viewGame ({ gameState, gameSettings } as model) =
     let
         gameBoardView =
             viewGameState gameSettings gameState
@@ -698,7 +741,7 @@ viewMainElements ({ gameState, gameSettings } as model) =
         maybeMenu =
             case UltimateTicTacToe.winner gameState.board of
                 Just winner ->
-                    Just (GameResult.view winner gameState.board (resultMode model) RequestedMainMenu)
+                    Just (GameResult.view { onReplay = RequestedReplay, onClose = RequestedMainMenu } winner gameState.board (resultMode model))
 
                 Nothing ->
                     menu
@@ -1058,9 +1101,6 @@ viewMainMenu { serverCheck } =
 viewGameState : GameSettings -> UltimateTicTacToe.GameState -> Html Msg
 viewGameState gameSettings gameState =
     let
-        size =
-            String.fromInt Sizes.boardSize
-
         cursorStyle =
             case gameSettings of
                 LocalVsAI (WaitingForAI _) ->
@@ -1107,8 +1147,13 @@ viewGameState gameSettings gameState =
         svgView =
             UltimateTicTacToe.svgView msgType playingAs gameState
     in
-    svg
-        [ SA.viewBox ("0 0 " ++ size ++ " " ++ size)
-        , HA.style "cursor" cursorStyle
-        ]
-        [ svgView ]
+    viewBoard [ HA.style "cursor" cursorStyle ] svgView
+
+
+viewBoard : List (Html.Attribute Msg) -> Html Msg -> Html Msg
+viewBoard attributes board =
+    let
+        size =
+            String.fromInt Sizes.boardSize
+    in
+    svg (SA.viewBox ("0 0 " ++ size ++ " " ++ size) :: attributes) [ board ]

@@ -642,6 +642,12 @@ button.menu-item:active {
   animation: reveal 300ms 1.85s both;
 }
 
+.result-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
 .rematch-status {
   display: grid;
   place-items: center;
@@ -650,7 +656,14 @@ button.menu-item:active {
   min-height: 46px;
 }
 
-.result-actions button:first-of-type {
+.result-links button.menu-item {
+  padding-inline: 4px;
+  color: inherit;
+  font-size: clamp(0.75rem, 3.6vmin, 1rem);
+  background: #eaf0fb;
+}
+
+.result-actions > button:first-of-type {
   background: var(--accent);
 }
 
@@ -743,5 +756,72 @@ button.menu-item:active {
     transition: none;
     animation-delay: 0s;
     animation-duration: 1ms;
+  }
+}
+
+/* The controls of a replay take the place of the seats, so that the board stays put. */
+.replay {
+  align-items: center;
+  justify-content: space-between;
+  color: #4a5a78;
+  font-weight: 650;
+}
+
+.replay-buttons {
+  display: flex;
+}
+
+.replay-position {
+  font-variant-numeric: tabular-nums;
+}
+
+.replay-button {
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 700;
+  color: #264dcc;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  touch-action: manipulation;
+}
+
+.replay-button:disabled {
+  color: #b4bdce;
+  cursor: default;
+}
+
+.replay-button:focus-visible {
+  outline: 3px solid #e37625;
+  outline-offset: -3px;
+}
+
+.replay-button.replay-close {
+  padding: 0 14px;
+  background: #eaf0fb;
+}
+
+.replay .icon {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.replay-board {
+  pointer-events: none;
+}
+
+@media (height < 30rem) and (width >= 34rem) {
+  .replay {
+    height: auto;
+    gap: 10px;
   }
 }

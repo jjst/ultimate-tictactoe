@@ -211,6 +211,40 @@ startedRemoteGame =
         |> fromServer "S"
 
 
+finishedLocalGame : Game
+finishedLocalGame =
+    start ""
+        |> ProgramTest.clickButton "2 Players (local)"
+        |> takeFirstCell 50
+
+
+ensureReplay : { position : String, empty : Int } -> Game -> Game
+ensureReplay { position, empty } game =
+    game
+        |> ProgramTest.ensureViewHas [ text position ]
+        |> ProgramTest.ensureView (Query.findAll [ class "ghost" ] >> Query.count (Expect.equal empty))
+
+
+{-| Click a button that has an icon instead of a text.
+-}
+clickControl : String -> Game -> Game
+clickControl label =
+    ProgramTest.simulateDomEvent
+        (Query.find [ tag "button", attribute (HA.attribute "aria-label" label) ])
+        Event.click
+
+
+{-| The same move, played by the other player.
+-}
+swapPlayers : String -> String
+swapPlayers message =
+    if String.startsWith "M X" message then
+        "M O" ++ String.dropLeft 3 message
+
+    else
+        "M X" ++ String.dropLeft 3 message
+
+
 expectDisconnected : Game -> Expect.Expectation
 expectDisconnected =
     ProgramTest.expectOutgoingPortValues "leaveRemoteGame" (Decode.null ()) (Expect.equal [ () ])
@@ -310,6 +344,83 @@ tests =
                         |> ProgramTest.ensureViewHas [ text "O wins!" ]
                         |> ProgramTest.ensureViewHasNot [ text "2 Players (local)" ]
                         |> ProgramTest.clickButton "Play again"
+                        |> emptyCells 81
+            ]
+        , describe "The replay"
+            [ test "plays the whole game again, then returns to the result" <|
+                \_ ->
+                    finishedLocalGame
+                        |> ProgramTest.clickButton "Watch replay"
+                        |> ProgramTest.ensureViewHasNot [ text "O wins!" ]
+                        |> ensureReplay { position = "0 / 50", empty = 81 }
+                        |> ProgramTest.advanceTime 1000
+                        |> ensureReplay { position = "1 / 50", empty = 80 }
+                        |> ensureTargets { x = 0, o = 1 }
+                        |> ProgramTest.advanceTime 48000
+                        |> ensureReplay { position = "49 / 50", empty = 32 }
+                        |> ProgramTest.advanceTime 1000
+                        |> ProgramTest.ensureViewHas [ text "O wins!" ]
+                        |> ProgramTest.clickButton "Play again"
+                        |> emptyCells 81
+            , test "can be paused, stepped through and resumed" <|
+                \_ ->
+                    finishedLocalGame
+                        |> ProgramTest.clickButton "Watch replay"
+                        |> ProgramTest.advanceTime 2000
+                        |> clickControl "Pause"
+                        |> ProgramTest.advanceTime 5000
+                        |> ensureReplay { position = "2 / 50", empty = 79 }
+                        |> clickControl "Next move"
+                        |> ensureReplay { position = "3 / 50", empty = 78 }
+                        |> clickControl "Previous move"
+                        |> clickControl "Previous move"
+                        |> ProgramTest.advanceTime 5000
+                        |> ensureReplay { position = "1 / 50", empty = 80 }
+                        |> clickControl "Play"
+                        |> ProgramTest.advanceTime 1000
+                        |> ensureReplay { position = "2 / 50", empty = 79 }
+                        |> ProgramTest.done
+            , test "can be left at any time, and watched again from the start" <|
+                \_ ->
+                    finishedLocalGame
+                        |> ProgramTest.clickButton "Watch replay"
+                        |> ProgramTest.advanceTime 3000
+                        |> ProgramTest.clickButton "Result"
+                        |> ProgramTest.advanceTime 1000
+                        |> ProgramTest.ensureViewHas [ text "O wins!" ]
+                        |> ProgramTest.clickButton "Watch replay"
+                        |> ensureReplay { position = "0 / 50", empty = 81 }
+                        |> ProgramTest.done
+            , test "starts with the player who started the round" <|
+                \_ ->
+                    startedRemoteGame
+                        |> fromServer "F 1 0 1"
+                        |> fromServer "R 2 O"
+                        |> (\game -> List.foldl (swapPlayers >> fromServer) game remoteMoves)
+                        |> ProgramTest.ensureViewHas [ text "You lost" ]
+                        |> ProgramTest.clickButton "Watch replay"
+                        |> ensureTargets { x = 0, o = 9 }
+                        |> ProgramTest.advanceTime 1000
+                        |> ensureTargets { x = 1, o = 0 }
+                        |> ProgramTest.done
+            , test "gives way to the opponent's rematch request" <|
+                \_ ->
+                    finishedRemoteGame
+                        |> fromServer "F 1 0 1"
+                        |> ProgramTest.clickButton "Watch replay"
+                        |> ProgramTest.ensureViewHasNot [ text "You win!" ]
+                        |> fromServer "V 1 X"
+                        |> ProgramTest.expectViewHas [ text "Accept rematch" ]
+            , test "stops when the next round starts" <|
+                \_ ->
+                    finishedRemoteGame
+                        |> fromServer "F 1 0 1"
+                        |> ProgramTest.clickButton "Rematch"
+                        |> fromServer "V 1 O"
+                        |> ProgramTest.clickButton "Watch replay"
+                        |> ProgramTest.advanceTime 3000
+                        |> fromServer "R 2 O"
+                        |> ensureTurn "O"
                         |> emptyCells 81
             ]
         , describe "The tutorial"

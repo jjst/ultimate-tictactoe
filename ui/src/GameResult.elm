@@ -23,8 +23,8 @@ type Action msg
     | NoAction
 
 
-view : Winner -> UltimateTicTacToeBoard -> Mode msg -> msg -> Html msg
-view winner board mode menu =
+view : { onReplay : msg, onClose : msg } -> Winner -> UltimateTicTacToeBoard -> Mode msg -> Html msg
+view { onReplay, onClose } winner board mode =
     let
         ( summary, action, perspective ) =
             case mode of
@@ -83,7 +83,12 @@ view winner board mode menu =
                     []
 
         actions =
-            primary ++ [ button [ class "menu-item", onClick menu ] [ text "Main menu" ] ]
+            primary
+                ++ [ div [ class "result-links" ]
+                        [ button [ class "menu-item", onClick onReplay ] [ text "Watch replay" ]
+                        , button [ class "menu-item", onClick onClose ] [ text "Main menu" ]
+                        ]
+                   ]
     in
     div [ class ("result " ++ theme) ]
         [ div [ class "outcome", attribute "role" "status" ]
