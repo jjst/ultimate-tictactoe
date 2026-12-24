@@ -227,6 +227,9 @@ viewIllustration lastMovePlayed page =
             else
                 List.take (page.moveCount - 1) exampleGame
 
+        state =
+            play moves
+
         size =
             String.fromInt Sizes.boardSize
 
@@ -243,7 +246,7 @@ viewIllustration lastMovePlayed page =
         , HA.attribute "aria-label" page.illustration
         ]
         -- Clicks never get here: the style sheet turns them off
-        (UltimateTicTacToe.svgView (always (GoTo Goal)) Nothing (play moves) :: highlight)
+        (UltimateTicTacToe.svgView (always (GoTo Goal)) (Just state.currentPlayer) state :: highlight)
 
 
 viewHighlight : Move -> Svg.Svg msg
