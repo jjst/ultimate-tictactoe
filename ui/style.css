@@ -414,6 +414,12 @@ button.menu-item:active {
   animation-fill-mode: both;
 }
 
+/* Show the marks already drawn, as if their animations had ended. Once the last move
+   is played they really have, so only that move is animated. */
+.before-last-move * {
+  animation-delay: -1s !important;
+}
+
 @keyframes window-fade-in {
   from {
     opacity: 0;

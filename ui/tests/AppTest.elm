@@ -315,10 +315,16 @@ tests =
                 \_ ->
                     start ""
                         |> ProgramTest.clickButton "How to play"
+                        |> ensurePicture { inPlay = 1, wonByX = 2 }
+                        |> ProgramTest.advanceTime 1300
                         |> ensurePicture { inPlay = 0, wonByX = 3 }
                         |> ProgramTest.clickButton "Next"
+                        |> ensurePicture { inPlay = 9, wonByX = 0 }
+                        |> ProgramTest.advanceTime 1300
                         |> ensurePicture { inPlay = 1, wonByX = 0 }
                         |> ProgramTest.clickButton "Next"
+                        |> ensurePicture { inPlay = 1, wonByX = 1 }
+                        |> ProgramTest.advanceTime 1300
                         |> ensurePicture { inPlay = 8, wonByX = 1 }
                         |> ProgramTest.clickButton "Got it!"
                         |> ProgramTest.expectViewHas [ text "1 Player vs AI" ]
@@ -330,6 +336,13 @@ tests =
                         |> ProgramTest.clickButton "Back"
                         |> ProgramTest.ensureViewHas [ text "The goal" ]
                         |> ProgramTest.clickButton "Main menu"
+                        |> ProgramTest.expectViewHas [ text "1 Player vs AI" ]
+            , test "stays closed when it is left before the last move is played" <|
+                \_ ->
+                    start ""
+                        |> ProgramTest.clickButton "How to play"
+                        |> ProgramTest.clickButton "Main menu"
+                        |> ProgramTest.advanceTime 1300
                         |> ProgramTest.expectViewHas [ text "1 Player vs AI" ]
             ]
         , describe "The remote option"
