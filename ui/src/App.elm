@@ -307,7 +307,7 @@ handle msg ({ gameState, gameSettings } as model) =
                     )
 
         RequestedReplay ->
-            Replay.init ReplayMsg
+            Replay.init ReplayMsg gameState
                 |> Tuple.mapFirst (\replay -> { model | replay = Just replay })
 
         ReplayMsg message ->
@@ -821,6 +821,7 @@ viewMainElements model =
         Just replay ->
             [ Replay.viewControls model.gameState replay |> Html.map ReplayMsg
             , viewBoard [ SA.class "replay-board" ] (Replay.view ReplayMsg model.gameState replay)
+            , Replay.viewAdvantage replay
             ]
 
         Nothing ->

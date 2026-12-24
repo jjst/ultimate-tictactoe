@@ -284,6 +284,12 @@ ensureReplay { position, empty } game =
         |> ProgramTest.ensureView (Query.findAll [ class "ghost" ] >> Query.count (Expect.equal empty))
 
 
+ensureAdvantage : String -> Game -> Game
+ensureAdvantage label =
+    ProgramTest.ensureView
+        (Query.find [ class "advantage" ] >> Query.has [ attribute (HA.attribute "aria-label" label) ])
+
+
 {-| Click a button that has an icon instead of a text.
 -}
 clickControl : String -> Game -> Game
@@ -577,6 +583,23 @@ tests =
                         |> ProgramTest.ensureViewHas [ text "O wins!" ]
                         |> ProgramTest.clickButton "Watch replay"
                         |> ensureReplay { position = "0 / 50", empty = 81 }
+                        |> ProgramTest.done
+            , test "shows who is ahead at each position, but not during the game" <|
+                \_ ->
+                    finishedLocalGame
+                        |> ProgramTest.ensureViewHasNot [ class "advantage" ]
+                        |> ProgramTest.clickButton "Watch replay"
+                        |> ensureAdvantage "The game is even"
+                        |> ProgramTest.advanceTime 49000
+                        |> ensureAdvantage "O is well ahead"
+                        |> ProgramTest.clickButton "Result"
+                        |> ProgramTest.clickButton "Play again"
+                        |> ProgramTest.expectViewHasNot [ class "advantage" ]
+            , test "shows who is ahead in online games" <|
+                \_ ->
+                    finishedRemoteGame
+                        |> ProgramTest.clickButton "Watch replay"
+                        |> ensureAdvantage "The game is even"
                         |> ProgramTest.done
             , test "starts with the player who started the round" <|
                 \_ ->

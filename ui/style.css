@@ -815,6 +815,91 @@ button.menu-item:active {
   pointer-events: none;
 }
 
+/* Beside or below the board, wherever the screen leaves some room. */
+.advantage {
+  --controls: var(--seats);
+  --room: calc((100vw - var(--board)) / 2);
+  --thickness: min(1rem, 0.7 * var(--room));
+  --gap: min(0.5rem, 0.15 * var(--room));
+
+  position: absolute;
+  top: calc(50% + (var(--controls) - var(--board)) / 2);
+  left: calc(50% + var(--board) / 2 + var(--gap));
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 6px;
+  width: var(--thickness);
+  height: var(--board);
+
+  /* The marks are 1.25em high. */
+  font-size: calc(var(--thickness) / 1.25);
+}
+
+.advantage-bar {
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  flex-direction: inherit;
+  gap: 2px;
+  position: relative;
+}
+
+/* Marks the middle. */
+.advantage-bar::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 1px) -2px auto;
+  height: 2px;
+  background: #17243b;
+}
+
+.advantage-x,
+.advantage-o {
+  flex-basis: 0;
+  background: var(--x);
+  border-radius: 3px;
+  transition: flex-grow 0.4s;
+}
+
+.advantage-o {
+  background: var(--o);
+}
+
+@media (orientation: portrait) {
+  .advantage {
+    --room: calc((var(--height) - var(--controls) - var(--board)) / 2);
+
+    top: calc(50% + (var(--controls) + var(--board)) / 2 + var(--gap));
+    left: calc(50% - var(--board) / 2);
+    flex-direction: row;
+    width: var(--board);
+    height: var(--thickness);
+  }
+
+  .advantage-bar::after {
+    inset: -2px auto -2px calc(50% - 1px);
+    width: 2px;
+    height: auto;
+  }
+}
+
+@media (height < 30rem) and (width >= 34rem) {
+  .advantage {
+    --controls: 0px;
+    --room: calc((100vw - 10rem - var(--board)) / 2);
+
+    left: calc(50% + 5rem + var(--board) / 2 + var(--gap));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .advantage-x,
+  .advantage-o {
+    transition: none;
+  }
+}
+
 /* Beside the board: the three controls, then the position, then the way out. */
 @media (height < 30rem) and (width >= 34rem) {
   .replay {
