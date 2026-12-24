@@ -4,6 +4,7 @@ const app = Elm.Main.init({
     remotePlayServerUrl:
       "https://ultimate-tictactoe-server-444118021172.europe-west1.run.app",
     canShare: typeof navigator.share === "function",
+    reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
   },
 });
 

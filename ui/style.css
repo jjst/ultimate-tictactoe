@@ -75,6 +75,19 @@ button.menu-item {
   box-shadow: 0 12px 48px #132a4c26;
 }
 
+/* A game plays behind the menus. Let it show through. */
+.demo {
+  pointer-events: none;
+}
+
+.demo ~ #window-container {
+  background: #e8eef566;
+}
+
+.demo ~ #window-container > #window {
+  background: #ffffffd9;
+}
+
 .windowtitle {
   font-size: clamp(1.25rem, 5.7vmin, 2rem);
   font-weight: 800;

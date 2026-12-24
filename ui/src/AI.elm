@@ -35,6 +35,29 @@ nextMove f difficulty gameState =
     Random.generate f (moveGenerator difficulty gameState)
 
 
+{-| Any valid move, but preferably one that wins a small board. It looks like a real
+game, and takes no time to compute.
+-}
+randomMoveGenerator : GameState -> Random.Generator (Maybe Move)
+randomMoveGenerator gameState =
+    let
+        moves =
+            validMoves gameState
+
+        winsBoard move =
+            (performMove gameState.currentPlayer move gameState).board
+                |> Board.get move.boardCoords
+                |> UltimateTicTacToe.boardOwner
+                |> (/=) Nothing
+    in
+    case List.filter winsBoard moves of
+        [] ->
+            Random.Extra.sample moves
+
+        winningMoves ->
+            Random.Extra.sample winningMoves
+
+
 moveGenerator : Difficulty -> GameState -> Random.Generator (Maybe Move)
 moveGenerator difficulty gameState =
     gameState
