@@ -14,6 +14,7 @@ import GameServer
 import Invitation
 import Player exposing (Player)
 import Process
+import Random
 import Task
 import Time
 import UltimateTicTacToe
@@ -26,6 +27,7 @@ type Effect msg
     | Sleep Float msg
     | Tick Float (Time.Posix -> msg)
     | GetAIMove AI.Difficulty UltimateTicTacToe.GameState (Maybe UltimateTicTacToe.Move -> msg)
+    | GetRandomMove UltimateTicTacToe.GameState (Maybe UltimateTicTacToe.Move -> msg)
     | GenerateGameId (GameId -> msg)
     | CheckServer GameServer.ServerUrl (Bool -> msg)
     | CreateGame GameServer.ServerUrl GameId Clock.Pace (GameServer.CreateGameResult -> msg)
@@ -57,6 +59,9 @@ perform key effect =
 
         GetAIMove difficulty gameState toMsg ->
             AI.nextMove toMsg difficulty gameState
+
+        GetRandomMove gameState toMsg ->
+            Random.generate toMsg (AI.randomMoveGenerator gameState)
 
         GenerateGameId toMsg ->
             GameServer.generateGameId toMsg

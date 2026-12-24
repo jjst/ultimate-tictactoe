@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 const source = readFileSync(new URL("../bootstrap.js", import.meta.url));
 
 // Runs bootstrap.js with a fake Elm app, fake sockets and the given navigator.
-function start(navigator = {}) {
+function start(navigator = {}, reducedMotion = false) {
   const listeners = {};
   const sockets = [];
   const received = [];
@@ -57,6 +57,9 @@ function start(navigator = {}) {
         },
       },
     },
+    matchMedia: (query) => ({
+      matches: reducedMotion && query === "(prefers-reduced-motion: reduce)",
+    }),
     navigator,
     URL,
     WebSocket: FakeWebSocket,
@@ -137,6 +140,11 @@ function failingShare(name) {
 test("tells whether the browser can share", () => {
   assert.equal(start().flags.canShare, false);
   assert.equal(start({ share() {} }).flags.canShare, true);
+});
+
+test("tells whether the player prefers reduced motion", () => {
+  assert.equal(start().flags.reducedMotion, false);
+  assert.equal(start({}, true).flags.reducedMotion, true);
 });
 
 test("copies the link", async () => {

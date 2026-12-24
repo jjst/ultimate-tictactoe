@@ -10,6 +10,7 @@ run the app with elm-program-test. `Main` turns effects into commands.
 import AI
 import Browser
 import Clock exposing (Clock)
+import Demo
 import Effect exposing (Effect)
 import GameId
 import GameMode
@@ -49,6 +50,7 @@ type alias Config =
     { basePath : String
     , remotePlayServerUrl : Maybe String -- Nothing turns remote play off
     , canShare : Bool -- Whether the browser can open a share menu
+    , reducedMotion : Bool -- Whether the player asked for fewer animations
     }
 
 
@@ -60,6 +62,7 @@ type alias Model =
     , pace : Clock.Pace -- Chosen in the menu, for the next games
     , clock : Maybe Clock
     , isTicking : Bool -- Whether a tick is on its way
+    , demo : Demo.Model -- Plays behind the menus
     , serverCheck : ServerCheck
     , invitation : Invitation.Status
     , replay : Maybe Replay.Model
@@ -119,6 +122,7 @@ init conf url =
             , pace = Clock.Unlimited
             , clock = Nothing
             , isTicking = False
+            , demo = Demo.init
             , serverCheck = { number = 0, isUp = False }
             , invitation = Invitation.NotCopied
             , replay = Nothing
@@ -129,7 +133,7 @@ init conf url =
     in
     case UrlUtils.gameId conf.basePath url of
         Nothing ->
-            startServerCheck model
+            openMainMenu model
 
         Just gameId ->
             if conf.remotePlayServerUrl == Nothing then
@@ -153,6 +157,7 @@ type Msg
     | ChosePace Clock.Pace
     | Ticked Time.Posix
     | TutorialMsg Tutorial.Msg
+    | DemoMsg Demo.Msg
     | ChoseDifficulty AI.Difficulty
     | RequestedReplay
     | ReplayMsg Replay.Msg
@@ -187,10 +192,9 @@ update msg model =
         ( handledModel, effect ) =
             handle msg model |> Tuple.mapFirst (stopOutdatedReplay model)
 
-        ( checkedModel, check ) =
+        ( checkedModel, menuEffect ) =
             if showsMainMenu handledModel && not (showsMainMenu model) then
-                -- The server may have gone up or down since the last check.
-                startServerCheck handledModel
+                openMainMenu handledModel
 
             else
                 ( handledModel, Effect.None )
@@ -205,7 +209,7 @@ update msg model =
             else
                 Effect.None
     in
-    ( newModel, Effect.Batch [ leave, effect, check, tick ] )
+    ( newModel, Effect.Batch [ leave, effect, menuEffect, tick ] )
 
 
 {-| Only one tick at a time is under way, however often the clock starts and stops.
@@ -356,6 +360,15 @@ handle msg ({ gameState, gameSettings } as model) =
                     -- Closed before the last move was played
                     ( model, Effect.None )
 
+        DemoMsg message ->
+            if showsDemo model then
+                Demo.update DemoMsg message model.demo
+                    |> Tuple.mapFirst (\demo -> { model | demo = demo })
+
+            else
+                -- The player has chosen something meanwhile
+                ( model, Effect.None )
+
         ChoseDifficulty difficulty ->
             chooseDifficulty difficulty model
 
@@ -468,6 +481,23 @@ remoteGameId model =
 
         _ ->
             Nothing
+
+
+openMainMenu : Model -> ( Model, Effect Msg )
+openMainMenu model =
+    let
+        -- The server may have gone up or down since the last check.
+        ( checkedModel, check ) =
+            startServerCheck model
+    in
+    if model.config.reducedMotion then
+        ( { checkedModel | demo = Demo.init }, check )
+
+    else
+        Demo.start DemoMsg model.demo
+            |> Tuple.mapBoth
+                (\demo -> { checkedModel | demo = demo })
+                (\demoEffect -> Effect.Batch [ check, demoEffect ])
 
 
 startServerCheck : Model -> ( Model, Effect Msg )
@@ -801,7 +831,11 @@ viewGame : Model -> List (Html Msg)
 viewGame ({ gameState, gameSettings } as model) =
     let
         gameBoardView =
-            viewGameState model
+            if showsDemo model then
+                viewDemo model.demo
+
+            else
+                viewGameState model
 
         maybeMenu =
             case winner model of
@@ -861,6 +895,13 @@ viewGame ({ gameState, gameSettings } as model) =
 showsMainMenu : Model -> Bool
 showsMainMenu model =
     model.gameSettings == NotYetSelected
+
+
+{-| Whether a demo plays in the background. It goes on while choosing a difficulty.
+-}
+showsDemo : Model -> Bool
+showsDemo model =
+    showsMainMenu model || model.gameSettings == LocalVsAI ChoosingDifficulty
 
 
 resultMode : Model -> GameResult.Mode Msg
@@ -1220,9 +1261,6 @@ viewGameState ({ gameSettings, gameState } as model) =
 
         playingAs =
             case gameSettings of
-                LocalVsAI ChoosingDifficulty ->
-                    Nothing
-
                 LocalVsAI _ ->
                     Just Player.X
 
@@ -1244,6 +1282,12 @@ viewGameState ({ gameSettings, gameState } as model) =
                 UltimateTicTacToe.svgView msgType Nothing gameState
     in
     viewBoard [ HA.style "cursor" cursorStyle ] svgView
+
+
+viewDemo : Demo.Model -> Html Msg
+viewDemo { game } =
+    viewBoard [ SA.class "demo", HA.attribute "aria-hidden" "true" ]
+        (UltimateTicTacToe.svgView (always Ignored) Nothing game)
 
 
 viewBoard : List (Html.Attribute Msg) -> Html Msg -> Html Msg

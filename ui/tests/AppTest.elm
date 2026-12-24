@@ -24,6 +24,7 @@ import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, tag, text)
 import Test.Http
+import UltimateTicTacToe
 
 
 type alias Game =
@@ -42,7 +43,7 @@ start =
 
 startWith : Maybe String -> String -> Game
 startWith remotePlayServerUrl =
-    startWithConfig { basePath = "/project/", remotePlayServerUrl = remotePlayServerUrl, canShare = False }
+    startWithConfig { basePath = "/project/", remotePlayServerUrl = remotePlayServerUrl, canShare = False, reducedMotion = False }
 
 
 startWithConfig : App.Config -> String -> Game
@@ -84,6 +85,11 @@ simulateEffect effect =
         Effect.GetAIMove difficulty gameState toMsg ->
             Random.step (AI.moveGenerator difficulty gameState) (Random.initialSeed 1)
                 |> Tuple.first
+                |> SimulatedEffect.Task.succeed
+                |> SimulatedEffect.Task.perform toMsg
+
+        Effect.GetRandomMove gameState toMsg ->
+            randomMove gameState
                 |> SimulatedEffect.Task.succeed
                 |> SimulatedEffect.Task.perform toMsg
 
@@ -170,6 +176,33 @@ emptyCells : Int -> Game -> Expect.Expectation
 emptyCells count =
     ProgramTest.expectView
         (Query.findAll [ class "ghost" ] >> Query.count (Expect.equal count))
+
+
+ensureDemoMoves : Int -> Game -> Game
+ensureDemoMoves count =
+    ProgramTest.ensureView
+        (Query.find [ class "demo" ]
+            >> Query.findAll [ class "ghost" ]
+            >> Query.count (Expect.equal (81 - count))
+        )
+
+
+randomMove : UltimateTicTacToe.GameState -> Maybe UltimateTicTacToe.Move
+randomMove gameState =
+    Random.step (AI.randomMoveGenerator gameState) (Random.initialSeed 1)
+        |> Tuple.first
+
+
+{-| How many moves the demo plays in the tests before its game is over.
+-}
+countRandomMoves : UltimateTicTacToe.GameState -> Int
+countRandomMoves gameState =
+    case randomMove gameState of
+        Just move ->
+            countRandomMoves (UltimateTicTacToe.performMove gameState.currentPlayer move gameState)
+
+        Nothing ->
+            List.length gameState.moves
 
 
 ensureTurn : String -> Game -> Game
@@ -450,6 +483,56 @@ tests =
                         |> ensureClocks { x = "1:00", o = "1:00" }
                         |> emptyCells 81
             ]
+        , describe "The demo"
+            [ test "plays behind the menus, until a game starts" <|
+                \_ ->
+                    start ""
+                        |> ensureDemoMoves 0
+                        |> ProgramTest.advanceTime 2000
+                        |> ensureDemoMoves 2
+                        |> ProgramTest.clickButton "1 Player vs AI"
+                        |> ProgramTest.advanceTime 1000
+                        |> ensureDemoMoves 3
+                        |> ProgramTest.clickButton "Easy"
+                        |> ProgramTest.advanceTime 5000
+                        |> ProgramTest.ensureViewHasNot [ class "demo" ]
+                        |> emptyCells 81
+            , test "starts again at the same pace when coming back to the menu" <|
+                \_ ->
+                    start ""
+                        |> serverIsUp
+                        |> ProgramTest.advanceTime 2500
+                        |> ProgramTest.clickButton "2 Players (remote)"
+                        |> ProgramTest.clickButton "Cancel"
+                        |> ensureDemoMoves 0
+                        |> ProgramTest.advanceTime 900
+                        |> ensureDemoMoves 0
+                        |> ProgramTest.advanceTime 2100
+                        |> ensureDemoMoves 3
+                        |> ProgramTest.done
+            , test "shows who won for a while, then starts another game" <|
+                \_ ->
+                    let
+                        moves =
+                            countRandomMoves UltimateTicTacToe.init
+                    in
+                    start ""
+                        |> ProgramTest.advanceTime (moves * 1000)
+                        |> ensureDemoMoves moves
+                        |> ProgramTest.advanceTime 3900
+                        |> ensureDemoMoves moves
+                        |> ProgramTest.advanceTime 100
+                        |> ensureDemoMoves 0
+                        |> ProgramTest.advanceTime 1000
+                        |> ensureDemoMoves 1
+                        |> ProgramTest.done
+            , test "does not play for people who prefer reduced motion" <|
+                \_ ->
+                    startWithConfig { basePath = "/project/", remotePlayServerUrl = Nothing, canShare = False, reducedMotion = True } ""
+                        |> ProgramTest.advanceTime 5000
+                        |> ensureDemoMoves 0
+                        |> ProgramTest.done
+            ]
         , describe "The replay"
             [ test "plays the whole game again, then returns to the result" <|
                 \_ ->
@@ -671,7 +754,7 @@ tests =
                         |> ProgramTest.expectViewHas [ text "Couldn't copy the link" ]
             , test "shares the invitation link if the browser can, also when the opponent leaves" <|
                 \_ ->
-                    startWithConfig { basePath = "/project/", remotePlayServerUrl = Just serverUrl, canShare = True } "?game=ABCD"
+                    startWithConfig { basePath = "/project/", remotePlayServerUrl = Just serverUrl, canShare = True, reducedMotion = False } "?game=ABCD"
                         |> fromServer "J O"
                         |> ProgramTest.clickButton "Share link"
                         |> fromServer "S"
