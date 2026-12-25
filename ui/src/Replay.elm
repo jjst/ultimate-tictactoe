@@ -8,7 +8,6 @@ the same way it did at the end of the game.
 -}
 
 import Advantage
-import Array exposing (Array)
 import Effect exposing (Effect)
 import Html exposing (Html, button, div, text)
 import Html.Attributes as HA
@@ -25,7 +24,8 @@ import UltimateTicTacToe exposing (GameState)
 type alias Model =
     { position : Int -- How many moves are on the board
     , isPlaying : Bool
-    , advantage : Array Float -- The share of O at each position
+    , evaluator : Advantage.Evaluator
+    , advantage : Float -- The share of O at this position
     }
 
 
@@ -40,17 +40,41 @@ type Msg
 
 init : (Msg -> msg) -> GameState -> ( Model, Effect msg )
 init toMsg game =
+    let
+        evaluator =
+            Advantage.evaluator ()
+    in
     playFrom toMsg
+        game
         0
         { position = 0
         , isPlaying = True
-        , advantage = UltimateTicTacToe.history game |> Advantage.evaluate |> Array.fromList
+        , evaluator = evaluator
+        , advantage = Advantage.evaluate evaluator (UltimateTicTacToe.rewind 0 game)
         }
 
 
-playFrom : (Msg -> msg) -> Int -> Model -> ( Model, Effect msg )
-playFrom toMsg position model =
-    ( { model | position = position, isPlaying = True }
+{-| Evaluating a position takes a moment, so only do it when the replay gets there.
+-}
+moveTo : GameState -> Int -> Model -> Model
+moveTo game position model =
+    if position == model.position then
+        model
+
+    else
+        { model
+            | position = position
+            , advantage = Advantage.evaluate model.evaluator (UltimateTicTacToe.rewind position game)
+        }
+
+
+playFrom : (Msg -> msg) -> GameState -> Int -> Model -> ( Model, Effect msg )
+playFrom toMsg game position model =
+    let
+        newModel =
+            moveTo game position model
+    in
+    ( { newModel | isPlaying = True }
     , Effect.Sleep 1000 (toMsg (WaitedAt position))
     )
 
@@ -72,20 +96,24 @@ update toMsg game msg model =
                 ( Just newModel, effect )
 
         pauseAt position =
-            ( { model | position = position, isPlaying = False }, Effect.None )
+            let
+                newModel =
+                    moveTo game position model
+            in
+            ( { newModel | isPlaying = False }, Effect.None )
     in
     unlessOver <|
         case msg of
             WaitedAt position ->
                 if model.isPlaying && position == model.position then
-                    playFrom toMsg (position + 1) model
+                    playFrom toMsg game (position + 1) model
 
                 else
                     -- The player has paused or changed position meanwhile
                     ( model, Effect.None )
 
             PressedPlay ->
-                playFrom toMsg model.position model
+                playFrom toMsg game model.position model
 
             PressedPause ->
                 pauseAt model.position
@@ -144,6 +172,4 @@ viewControls game model =
 -}
 viewAdvantage : Model -> Html msg
 viewAdvantage model =
-    Array.get model.position model.advantage
-        |> Maybe.withDefault 0.5
-        |> Advantage.view
+    Advantage.view model.advantage
