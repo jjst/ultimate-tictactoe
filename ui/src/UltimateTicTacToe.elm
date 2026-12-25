@@ -1,4 +1,4 @@
-module UltimateTicTacToe exposing (GameState, Move, UltimateTicTacToeBoard, boardOwner, fromString, history, init, isValidMove, moveIsInCurrentBoard, performMove, performMoveFor, renderTicTacToeBoard, rewind, svgView, transpose, winner)
+module UltimateTicTacToe exposing (GameState, Move, UltimateTicTacToeBoard, boardOwner, fromString, init, isValidMove, moveIsInCurrentBoard, performMove, performMoveFor, renderTicTacToeBoard, rewind, svgView, transpose, winner)
 
 import Board exposing (..)
 import Cell
@@ -213,15 +213,6 @@ rewind count game =
         |> List.reverse
         |> List.take count
         |> List.foldl playNext (start game)
-
-
-{-| The game before its first move, then after each move.
--}
-history : GameState -> List GameState
-history game =
-    game.moves
-        |> List.foldr (\move ( state, earlier ) -> ( playNext move state, state :: earlier )) ( start game, [] )
-        |> (\( state, earlier ) -> List.reverse (state :: earlier))
 
 
 playNext : Move -> GameState -> GameState
