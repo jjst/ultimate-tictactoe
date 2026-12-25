@@ -166,7 +166,7 @@ startGameVsAI =
 startSoloGameAsO : Game
 startSoloGameAsO =
     start ""
-        |> ProgramTest.clickButton "O"
+        |> clickControl "O"
         |> ProgramTest.clickButton "1 Player vs AI"
         |> ProgramTest.clickButton "Easy"
 
@@ -174,9 +174,9 @@ startSoloGameAsO =
 ensureSide : String -> Game -> Game
 ensureSide name =
     ProgramTest.ensureView
-        (Query.find [ class "side" ]
+        (Query.find [ class "sides" ]
             >> Query.find [ attribute (HA.attribute "aria-pressed" "true") ]
-            >> Query.has [ text name ]
+            >> Query.has [ attribute (HA.attribute "aria-label" name) ]
         )
 
 
@@ -434,9 +434,9 @@ tests =
                 \_ ->
                     start ""
                         |> ensureSide "Random"
-                        |> ProgramTest.clickButton "O"
+                        |> clickControl "O"
                         |> ensureSide "O"
-                        |> ProgramTest.clickButton "Random"
+                        |> clickControl "Random"
                         |> ensureSide "Random"
                         -- The tests always draw X
                         |> ProgramTest.clickButton "1 Player vs AI"
@@ -447,7 +447,7 @@ tests =
                 \_ ->
                     start ""
                         |> setClock "Bullet" []
-                        |> ProgramTest.clickButton "O"
+                        |> clickControl "O"
                         |> ProgramTest.clickButton "1 Player vs AI"
                         |> ProgramTest.clickButton "Easy"
                         |> ProgramTest.advanceTime 1000
@@ -467,7 +467,7 @@ tests =
                 \_ ->
                     start ""
                         |> serverIsUp
-                        |> ProgramTest.clickButton "O"
+                        |> clickControl "O"
                         |> ProgramTest.clickButton "2 Players (remote)"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
                         |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD O" ])

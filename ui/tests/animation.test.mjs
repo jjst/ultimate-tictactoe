@@ -119,7 +119,8 @@ test("only new marks are drawn, behind the menu", async (t) => {
 for (const side of ["X", "O"]) {
   test(`only new marks are drawn, against the AI as ${side}`, async (t) => {
     const window = start(t);
-    await choose(window, side);
+    const option = `.sides [aria-label="${side}"]`;
+    await click(window, window.document.querySelector(option));
     await choose(window, "1 Player vs AI");
     await choose(window, "Easy");
     await playWholeGame(window);

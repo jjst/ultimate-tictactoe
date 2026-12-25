@@ -32,7 +32,7 @@ who creates it chooses.
 
 ### Sides
 
-Under **You play as** in the main menu, choose X, O or a random side, which is
+Under **Play as** in the main menu, choose X, O or a random side, which is
 the default. X makes the first move. The choice applies to AI and online games.
 Playing the AI again keeps the sides, but the other player starts.
 

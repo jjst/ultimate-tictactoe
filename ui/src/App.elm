@@ -1287,8 +1287,8 @@ viewMainMenu { serverCheck, pace, side } =
                         []
                    )
                 ++ [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ Icon.help, text "How to play" ]
-                   , button [ HA.class "menu-item secondary", onClick OpenedClockSettings ] [ Icon.clock, text ("Clock: " ++ Clock.describe pace) ]
                    , viewSideChoice side
+                   , button [ HA.class "menu-item secondary", onClick OpenedClockSettings ] [ Icon.clock, text ("Clock: " ++ Clock.describe pace) ]
                    ]
     in
     Window.show "Ultimate Tic-Tac-Toe" [ HA.class "window-fade-in" ] contents
@@ -1298,32 +1298,44 @@ viewMainMenu { serverCheck, pace, side } =
 -}
 viewSideChoice : Maybe Player -> Html Msg
 viewSideChoice side =
-    div [ HA.class "side" ]
-        [ p [ HA.id "side-label" ] [ text "You play as (X starts)" ]
-        , div [ HA.class "paces", HA.attribute "role" "group", HA.attribute "aria-labelledby" "side-label" ]
-            [ viewChoice "Random" (ChoseSide Nothing) (side == Nothing)
-            , viewChoice "X" (ChoseSide (Just X)) (side == Just X)
-            , viewChoice "O" (ChoseSide (Just O)) (side == Just O)
+    let
+        meaning =
+            case side of
+                Just X ->
+                    "You go first"
+
+                Just O ->
+                    "You go second"
+
+                Nothing ->
+                    "Random side"
+
+        option label className icon choice =
+            button
+                [ HA.class ("side " ++ className)
+                , HA.attribute "aria-label" label
+                , HA.attribute "aria-pressed"
+                    (if side == choice then
+                        "true"
+
+                     else
+                        "false"
+                    )
+                , onClick (ChoseSide choice)
+                ]
+                [ icon ]
+    in
+    div [ HA.class "side-choice" ]
+        [ div []
+            [ div [ HA.id "side-label" ] [ text "Play as" ]
+            , div [ HA.class "side-meaning", HA.attribute "role" "status" ] [ text meaning ]
+            ]
+        , div [ HA.class "sides", HA.attribute "role" "group", HA.attribute "aria-labelledby" "side-label" ]
+            [ option "X" "x" Icon.cross (Just X)
+            , option "Random" "random" Icon.eitherMark Nothing
+            , option "O" "o" Icon.nought (Just O)
             ]
         ]
-
-
-{-| One of a few options, side by side.
--}
-viewChoice : String -> Msg -> Bool -> Html Msg
-viewChoice name msg isChosen =
-    button
-        [ HA.class "pace"
-        , HA.attribute "aria-pressed"
-            (if isChosen then
-                "true"
-
-             else
-                "false"
-            )
-        , onClick msg
-        ]
-        [ text name ]
 
 
 viewClockSettings : Clock.Pace -> Html Msg
@@ -1337,8 +1349,19 @@ viewClockSettings pace =
                 Clock.Unlimited ->
                     False
 
-        option name choice =
-            viewChoice name (ChosePace choice)
+        option name choice isChosen =
+            button
+                [ HA.class "pace"
+                , HA.attribute "aria-pressed"
+                    (if isChosen then
+                        "true"
+
+                     else
+                        "false"
+                    )
+                , onClick (ChosePace choice)
+                ]
+                [ text name ]
     in
     -- The same class as the main menu, which would otherwise fade in again on the way back
     Window.show "Clock"
