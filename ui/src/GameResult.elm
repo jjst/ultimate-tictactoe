@@ -13,7 +13,7 @@ import UltimateTicTacToe exposing (UltimateTicTacToeBoard)
 
 type Mode msg
     = Local msg
-    | Solo String msg
+    | Solo String Player msg
     | Online Player (Maybe Score) (Action msg)
 
 
@@ -31,8 +31,8 @@ view { onReplay, onClose } winner board mode =
                 Local msg ->
                     ( movesLabel "Local", Offer "Play again" msg, Nothing )
 
-                Solo difficulty msg ->
-                    ( movesLabel (difficulty ++ " AI"), Offer "Play again" msg, Just X )
+                Solo difficulty player msg ->
+                    ( movesLabel (difficulty ++ " AI"), Offer "Play again" msg, Just player )
 
                 Online player score rematch ->
                     ( score |> Maybe.map scoreLabel |> Maybe.withDefault (movesLabel "Online"), rematch, Just player )

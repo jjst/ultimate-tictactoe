@@ -1,4 +1,4 @@
-module Icon exposing (clock, globe, help, level, next, pause, people, play, previous, robot)
+module Icon exposing (cross, eitherMark, globe, help, home, level, next, nought, pause, people, play, previous, robot)
 
 {-| Line icons for the menus and the replay, on a 24 by 24 grid. They take the color of the text and
 are hidden from screen readers, since the text next to them or the label of their button
@@ -35,20 +35,17 @@ globe =
         ]
 
 
-clock : Svg msg
-clock =
-    icon
-        [ circle [ SA.cx "12", SA.cy "12", SA.r "9.5" ] []
-        , path [ SA.d "M12 6.5V12l3.5 2.5" ] []
-        ]
-
-
 help : Svg msg
 help =
     icon
         [ circle [ SA.cx "12", SA.cy "12", SA.r "9.5" ] []
         , path [ SA.d "M9 9.3a3 3 0 0 1 6 .2c0 2-3 2.4-3 4.2M12 17.2v.1" ] []
         ]
+
+
+home : Svg msg
+home =
+    icon [ path [ SA.d "M3 11.5L12 4l9 7.5M5.5 9.8V20h13V9.8M10 20v-6h4v6" ] [] ]
 
 
 play : Svg msg
@@ -69,6 +66,28 @@ previous =
 next : Svg msg
 next =
     icon [ path [ SA.d "M9 5l7 7-7 7" ] [] ]
+
+
+{-| The marks of the players, as on the board.
+-}
+cross : Svg msg
+cross =
+    icon [ path [ SA.d "M4 4l16 16M20 4L4 20" ] [] ]
+
+
+nought : Svg msg
+nought =
+    icon [ circle [ SA.cx "12", SA.cy "12", SA.r "8.5" ] [] ]
+
+
+{-| A small mark in each corner, which can have their own colors.
+-}
+eitherMark : Svg msg
+eitherMark =
+    icon
+        [ path [ SA.class "x", SA.d "M1 1l8.5 8.5M9.5 1L1 9.5" ] []
+        , circle [ SA.class "o", SA.cx "18", SA.cy "18", SA.r "4.8" ] []
+        ]
 
 
 {-| Three bars, of which the given number are filled.

@@ -1,4 +1,4 @@
-module UltimateTicTacToe exposing (GameState, Move, UltimateTicTacToeBoard, boardOwner, fromString, init, isValidMove, moveIsInCurrentBoard, performMove, performMoveFor, renderTicTacToeBoard, rewind, svgView, transpose, winner)
+module UltimateTicTacToe exposing (GameState, Move, UltimateTicTacToeBoard, boardOwner, fromString, init, isValidMove, moveIsInCurrentBoard, performMove, performMoveFor, renderTicTacToeBoard, rewind, starter, svgView, transpose, winner)
 
 import Board exposing (..)
 import Cell
@@ -212,7 +212,7 @@ rewind count game =
     game.moves
         |> List.reverse
         |> List.take count
-        |> List.foldl playNext (start game)
+        |> List.foldl playNext { init | currentPlayer = starter game }
 
 
 playNext : Move -> GameState -> GameState
@@ -220,19 +220,15 @@ playNext move state =
     performMove state.currentPlayer move state
 
 
-{-| An empty board, with the player who started this game.
+{-| The player who made, or will make, the first move of this game.
 -}
-start : GameState -> GameState
-start { currentPlayer, moves } =
-    let
-        starter =
-            if modBy 2 (List.length moves) == 0 then
-                currentPlayer
+starter : GameState -> Player
+starter { currentPlayer, moves } =
+    if modBy 2 (List.length moves) == 0 then
+        currentPlayer
 
-            else
-                opponent currentPlayer
-    in
-    { init | currentPlayer = starter }
+    else
+        opponent currentPlayer
 
 
 

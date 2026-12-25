@@ -23,12 +23,22 @@ Open http://127.0.0.1:8000 for single-player or local multiplayer.
 
 ### Time limits
 
-Select **Clock** in the main menu, then **Bullet** (1 minute) or **Blitz**
+After choosing a kind of game, set **Clock** to **Bullet** (1 minute) or **Blitz**
 (5 minutes) to play with chess clocks. You can then adjust the minutes each player has for the round
 and the seconds they get back after each move. A player who runs out of time
 loses. Clocks start after the first move, which earns no extra time.
 The choice applies to local, AI and online games. In an online game, the player
 who creates it chooses.
+
+### Sides
+
+Before an AI or online game, choose under **Play as** to be X, O or a random
+side, which is the default. X makes the first move.
+Playing the AI again keeps the sides, but the other player starts.
+
+In an online game, the player who creates it chooses, and the other one gets
+the side that is left. The invitation link says which: `?game=<id>` for O,
+`?game=<id>&as=x` for X. If that side is taken, the app joins as the other one.
 
 ## Multiplayer server
 

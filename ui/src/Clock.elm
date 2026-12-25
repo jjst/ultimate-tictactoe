@@ -32,13 +32,13 @@ describe : Pace -> String
 describe pace =
     case pace of
         Unlimited ->
-            "off"
+            "No time limit"
 
         Limited { minutes, increment } ->
             String.fromInt minutes
                 ++ " min"
                 ++ (if increment == 0 then
-                        ""
+                        " each"
 
                     else
                         " + " ++ String.fromInt increment ++ " sec"

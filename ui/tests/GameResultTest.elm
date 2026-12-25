@@ -25,14 +25,18 @@ tests =
                     |> Query.has [ text "O wins!", tag "svg" ]
         , test "Solo replay sends the selected difficulty's replay message" <|
             \_ ->
-                result (Left X) (Solo "Hard" "replay-hard")
+                result (Left X) (Solo "Hard" X "replay-hard")
                     |> Query.find [ tag "button", containing [ text "Play again" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect "replay-hard"
         , test "An AI victory is a loss for the human" <|
             \_ ->
-                result (Left O) (Solo "Easy" "replay-easy")
+                result (Left O) (Solo "Easy" X "replay-easy")
                     |> Expect.all [ Query.has [ text "You lost" ], Query.hasNot [ tag "svg" ] ]
+        , test "The human can beat the AI as O" <|
+            \_ ->
+                result (Left O) (Solo "Easy" O "replay-easy")
+                    |> Query.has [ text "You win!", tag "svg" ]
         , test "A draw has no crown" <|
             \_ ->
                 result (Right Draw) (Local "replay")
