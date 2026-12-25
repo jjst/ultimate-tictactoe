@@ -160,21 +160,23 @@ startGameVsAI : Game
 startGameVsAI =
     start ""
         |> ProgramTest.clickButton "1 Player vs AI"
-        |> ProgramTest.clickButton "Easy"
+        |> clickControl "Easy"
+        |> ProgramTest.clickButton "Play"
 
 
 startSoloGameAsO : Game
 startSoloGameAsO =
     start ""
-        |> clickControl "O"
         |> ProgramTest.clickButton "1 Player vs AI"
-        |> ProgramTest.clickButton "Easy"
+        |> clickControl "O"
+        |> clickControl "Easy"
+        |> ProgramTest.clickButton "Play"
 
 
 ensureSide : String -> Game -> Game
 ensureSide name =
     ProgramTest.ensureView
-        (Query.find [ class "sides" ]
+        (Query.find [ class "options", attribute (HA.attribute "aria-label" "Play as") ]
             >> Query.find [ attribute (HA.attribute "aria-pressed" "true") ]
             >> Query.has [ attribute (HA.attribute "aria-label" name) ]
         )
@@ -239,10 +241,8 @@ setClock pace settings game =
     settings
         |> List.foldl (\( label, value ) -> changeSetting label value)
             (game
-                |> ProgramTest.clickButton "Clock: off"
                 |> ProgramTest.clickButton pace
             )
-        |> ProgramTest.clickButton "Done"
 
 
 changeSetting : String -> String -> Game -> Game
@@ -309,6 +309,7 @@ finishedLocalGame : Game
 finishedLocalGame =
     start ""
         |> ProgramTest.clickButton "2 Players (local)"
+        |> ProgramTest.clickButton "Play"
         |> takeFirstCell 50
 
 
@@ -433,23 +434,25 @@ tests =
             , test "is random unless chosen, and can go back to random" <|
                 \_ ->
                     start ""
+                        |> ProgramTest.clickButton "1 Player vs AI"
                         |> ensureSide "Random"
                         |> clickControl "O"
                         |> ensureSide "O"
                         |> clickControl "Random"
                         |> ensureSide "Random"
                         -- The tests always draw X
-                        |> ProgramTest.clickButton "1 Player vs AI"
-                        |> ProgramTest.clickButton "Easy"
+                        |> clickControl "Easy"
+                        |> ProgramTest.clickButton "Play"
                         |> ensureSeats { solid = [ "Your turn" ], tinted = [] }
                         |> ProgramTest.done
             , test "is kept when playing the AI again, but the other player starts" <|
                 \_ ->
                     start ""
+                        |> ProgramTest.clickButton "1 Player vs AI"
                         |> setClock "Bullet" []
                         |> clickControl "O"
-                        |> ProgramTest.clickButton "1 Player vs AI"
-                        |> ProgramTest.clickButton "Easy"
+                        |> clickControl "Easy"
+                        |> ProgramTest.clickButton "Play"
                         |> ProgramTest.advanceTime 1000
                         |> ProgramTest.advanceTime 61000
                         |> ProgramTest.ensureViewHas [ text "You lost" ]
@@ -467,8 +470,9 @@ tests =
                 \_ ->
                     start ""
                         |> serverIsUp
-                        |> clickControl "O"
                         |> ProgramTest.clickButton "2 Players (remote)"
+                        |> clickControl "O"
+                        |> ProgramTest.clickButton "Create game"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
                         |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD O" ])
                         |> fromServer "J O"
@@ -496,11 +500,50 @@ tests =
                         |> fromServer "J O"
                         |> ProgramTest.expectBrowserUrl (Expect.equal invitationLinkAsX)
             ]
+        , describe "Setting up a game"
+            [ test "can go back to the main menu while the demo goes on" <|
+                \_ ->
+                    start ""
+                        |> ProgramTest.advanceTime 2000
+                        |> ProgramTest.clickButton "1 Player vs AI"
+                        |> ProgramTest.advanceTime 1000
+                        |> ProgramTest.clickButton "Back"
+                        |> ensureDemoMoves 3
+                        |> ProgramTest.advanceTime 1000
+                        |> ensureDemoMoves 4
+                        |> ProgramTest.expectViewHas [ text "How to play" ]
+            , test "keeps the choices for the next games" <|
+                \_ ->
+                    start ""
+                        |> ProgramTest.clickButton "1 Player vs AI"
+                        |> clickControl "Hard"
+                        |> clickControl "O"
+                        |> setClock "Blitz" []
+                        |> ProgramTest.clickButton "Back"
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.ensureViewHas [ text "5 min each" ]
+                        |> ProgramTest.ensureViewHasNot [ text "Play as" ]
+                        |> ProgramTest.ensureViewHasNot [ text "Difficulty" ]
+                        |> ProgramTest.clickButton "Back"
+                        |> ProgramTest.clickButton "1 Player vs AI"
+                        |> ensureSide "O"
+                        |> ProgramTest.expectViewHas [ text "Hard" ]
+            , test "keeps looking for the server" <|
+                \_ ->
+                    start ""
+                        |> serverIsDown
+                        |> ProgramTest.clickButton "1 Player vs AI"
+                        |> ProgramTest.advanceTime 5000
+                        |> serverIsUp
+                        |> ProgramTest.clickButton "Back"
+                        |> ProgramTest.expectViewHas remoteOption
+            ]
         , describe "Two local players"
             [ test "take turns" <|
                 \_ ->
                     start ""
                         |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.clickButton "Play"
                         |> ensureTurn "X"
                         |> clickEmptyCell "active-board" 0
                         |> ensureTurn "O"
@@ -512,6 +555,7 @@ tests =
                     start ""
                         |> ensureTargets { x = 0, o = 0 }
                         |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.clickButton "Play"
                         |> ensureSeats { solid = [ "to play" ], tinted = [] }
                         |> clickEmptyCell "active-board" 0
                         |> ensureSeats { solid = [ "to play" ], tinted = [] }
@@ -521,6 +565,7 @@ tests =
                 \_ ->
                     start ""
                         |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.clickButton "Play"
                         |> takeFirstCell 50
                         |> ProgramTest.ensureViewHas [ text "O wins!" ]
                         |> ProgramTest.ensureViewHasNot [ text "2 Players (local)" ]
@@ -532,6 +577,7 @@ tests =
                 \_ ->
                     start ""
                         |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.clickButton "Play"
                         |> clickEmptyCell "active-board" 0
                         |> ProgramTest.advanceTime 600000
                         |> ProgramTest.ensureViewHasNot [ class "clock" ]
@@ -540,8 +586,9 @@ tests =
             , test "starts after the first move and runs for one player at a time" <|
                 \_ ->
                     start ""
-                        |> setClock "Blitz" []
                         |> ProgramTest.clickButton "2 Players (local)"
+                        |> setClock "Blitz" []
+                        |> ProgramTest.clickButton "Play"
                         |> ProgramTest.advanceTime 20000
                         |> ensureClocks { x = "5:00", o = "5:00" }
                         |> clickEmptyCell "active-board" 0
@@ -554,8 +601,9 @@ tests =
             , test "ends the game when it runs out, and starts again with the next one" <|
                 \_ ->
                     start ""
-                        |> setClock "Bullet" []
                         |> ProgramTest.clickButton "2 Players (local)"
+                        |> setClock "Bullet" []
+                        |> ProgramTest.clickButton "Play"
                         |> clickEmptyCell "active-board" 0
                         |> ProgramTest.advanceTime 55100
                         |> ensureClocks { x = "1:00", o = "5.0" }
@@ -569,9 +617,10 @@ tests =
             , test "gives time back after each move but the first, as configured" <|
                 \_ ->
                     start ""
-                        |> setClock "Bullet" [ ( "Minutes each", "3" ), ( "Seconds per move", "2" ) ]
-                        |> ProgramTest.ensureViewHas [ text "Clock: 3 min + 2 sec" ]
                         |> ProgramTest.clickButton "2 Players (local)"
+                        |> setClock "Bullet" [ ( "Minutes each", "3" ), ( "Seconds per move", "2" ) ]
+                        |> ProgramTest.ensureViewHas [ text "3 min + 2 sec" ]
+                        |> ProgramTest.clickButton "Play"
                         |> clickEmptyCell "active-board" 0
                         |> ensureClocks { x = "3:00", o = "3:00" }
                         |> ProgramTest.advanceTime 10100
@@ -585,16 +634,18 @@ tests =
                 \_ ->
                     start ""
                         |> serverIsUp
-                        |> setClock "Blitz" [ ( "Seconds per move", "3" ) ]
                         |> ProgramTest.clickButton "2 Players (remote)"
+                        |> setClock "Blitz" [ ( "Seconds per move", "3" ) ]
+                        |> ProgramTest.clickButton "Create game"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD?clock=5-3") ""
                         |> ProgramTest.expectOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
             , test "runs against the AI" <|
                 \_ ->
                     start ""
-                        |> setClock "Bullet" []
                         |> ProgramTest.clickButton "1 Player vs AI"
-                        |> ProgramTest.clickButton "Easy"
+                        |> setClock "Bullet" []
+                        |> clickControl "Easy"
+                        |> ProgramTest.clickButton "Play"
                         |> clickEmptyCell "active-board" 0
                         |> ProgramTest.advanceTime 1000
                         |> ensureTurn "X"
@@ -605,8 +656,9 @@ tests =
                 \_ ->
                     start ""
                         |> serverIsUp
-                        |> setClock "Bullet" []
                         |> ProgramTest.clickButton "2 Players (remote)"
+                        |> setClock "Bullet" []
+                        |> ProgramTest.clickButton "Create game"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD?clock=1-0") ""
                         |> ProgramTest.expectOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
             , test "follows the server, which alone decides when the time is up" <|
@@ -638,7 +690,8 @@ tests =
                         |> ProgramTest.clickButton "1 Player vs AI"
                         |> ProgramTest.advanceTime 1000
                         |> ensureDemoMoves 3
-                        |> ProgramTest.clickButton "Easy"
+                        |> clickControl "Easy"
+                        |> ProgramTest.clickButton "Play"
                         |> ProgramTest.advanceTime 5000
                         |> ProgramTest.ensureViewHasNot [ class "demo" ]
                         |> emptyCells 81
@@ -648,6 +701,7 @@ tests =
                         |> serverIsUp
                         |> ProgramTest.advanceTime 2500
                         |> ProgramTest.clickButton "2 Players (remote)"
+                        |> ProgramTest.clickButton "Create game"
                         |> ProgramTest.clickButton "Cancel"
                         |> ensureDemoMoves 0
                         |> ProgramTest.advanceTime 900
@@ -847,6 +901,7 @@ tests =
                     start ""
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.clickButton "Play"
                         |> takeFirstCell 50
                         |> ProgramTest.clickButton "Main menu"
                         |> serverIsDown
@@ -865,6 +920,7 @@ tests =
                 \_ ->
                     start ""
                         |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.clickButton "Play"
                         |> takeFirstCell 50
                         |> ProgramTest.clickButton "Main menu"
                         |> ProgramTest.simulateHttpResponseAdvanced "GET" (serverUrl ++ "/health") 1 (Test.Http.httpResponse { statusCode = 200, headers = [], body = "" })
@@ -877,6 +933,7 @@ tests =
                     start ""
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (remote)"
+                        |> ProgramTest.clickButton "Create game"
                         |> ProgramTest.simulateHttpResponse "PUT" (serverUrl ++ "/games/ABCD") Test.Http.networkError
                         |> ProgramTest.ensureViewHas [ text "cannot play remotely" ]
                         |> ProgramTest.clickButton "Back to main menu"
@@ -886,6 +943,7 @@ tests =
                     start ""
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (remote)"
+                        |> ProgramTest.clickButton "Create game"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
                         |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
                         |> ProgramTest.ensureViewHas [ text "Creating game..." ]
@@ -930,10 +988,12 @@ tests =
                     start ""
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.clickButton "Play"
                         |> takeFirstCell 50
                         |> ProgramTest.clickButton "Main menu"
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (remote)"
+                        |> ProgramTest.clickButton "Create game"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
                         |> fromServer "J X"
                         |> fromServer "J O"
@@ -944,6 +1004,7 @@ tests =
                     start ""
                         |> serverIsUp
                         |> ProgramTest.clickButton "2 Players (remote)"
+                        |> ProgramTest.clickButton "Create game"
                         |> ProgramTest.clickButton "Cancel"
                         |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
                         |> ProgramTest.expectViewHas [ text "1 Player vs AI" ]

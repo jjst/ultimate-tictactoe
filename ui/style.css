@@ -212,41 +212,53 @@ button.menu-item:active {
   animation: waiting-anim 1s ease-in-out infinite alternate;
 }
 
-/* A setting, not a way to start: one quiet row under the buttons. */
-.side-choice {
+.settings,
+.start {
+  display: grid;
+  gap: inherit;
+  align-content: start;
+}
+
+.start {
+  margin-top: 8px;
+}
+
+/* The name of a setting and what the choice means, then the options. */
+.setting {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-left: 14px;
   font-weight: 700;
   line-height: 1.3;
   text-align: left;
 }
 
-.side-meaning {
+.setting-meaning {
   color: #4a5a78;
   font-size: 0.875rem;
   font-weight: 500;
   text-transform: none;
 }
 
-.sides {
+.options {
   flex: none;
   display: flex;
   gap: 6px;
 }
 
-/* Like the seats and the board, the chosen side is tinted with its color. */
-.side {
+/* The sides are tinted with their colors when chosen, like the seats and the board. */
+.option {
   --tint-x: color-mix(in srgb, var(--x) 16%, white);
   --tint-o: color-mix(in srgb, var(--o) 16%, white);
 
   display: grid;
   place-items: center;
-  width: 46px;
+  width: clamp(46px, 14.5vw, 56px);
   height: 46px;
   padding: 0;
+  font: inherit;
+  font-size: 0.8125rem;
   color: #4a5a78;
   cursor: pointer;
   background: #eaf0fb;
@@ -255,7 +267,7 @@ button.menu-item:active {
   touch-action: manipulation;
 }
 
-.side > .icon {
+.option > .icon {
   width: 24px;
   height: 24px;
   fill: none;
@@ -264,39 +276,117 @@ button.menu-item:active {
   stroke-linecap: round;
 }
 
-.side[aria-pressed="true"] {
+.option[aria-pressed="true"] {
+  color: #17243b;
+  background: white;
   border-color: currentcolor;
 }
 
-.side.x[aria-pressed="true"] {
+.option.x[aria-pressed="true"] {
   color: var(--x);
   background: var(--tint-x);
 }
 
-.side.o[aria-pressed="true"] {
+.option.o[aria-pressed="true"] {
   color: var(--o);
   background: var(--tint-o);
 }
 
 /* Half of each side. The border is a second background, since borders cannot be split. */
-.side.random[aria-pressed="true"] {
+.option.random[aria-pressed="true"] {
   background:
     linear-gradient(135deg, var(--tint-x) 50%, var(--tint-o) 50%) padding-box,
     linear-gradient(135deg, var(--x) 50%, var(--o) 50%) border-box;
   border-color: transparent;
 }
 
-.side[aria-pressed="true"] .x {
+.option[aria-pressed="true"] .x {
   stroke: var(--x);
 }
 
-.side[aria-pressed="true"] .o {
+.option[aria-pressed="true"] .o {
   stroke: var(--o);
 }
 
-.side:focus-visible {
+.option:focus-visible {
   outline: 3px solid #e37625;
   outline-offset: 2px;
+}
+
+@media (height >= 30rem) or (width < 34rem) {
+  /* Leaves the room that the details of the clock take, so that the window grows
+   downwards and the options stay under the finger. */
+  #window-container.without-clock {
+    --details: calc(6.4rem + clamp(10px, 2vmin, 18px));
+
+    padding-bottom: calc(clamp(12px, 4vmin, 32px) + var(--details));
+  }
+}
+
+.clock-details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 10px;
+  align-content: center;
+  height: 6.4rem;
+  text-align: left;
+  text-transform: none;
+}
+
+.clock-details p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #4a5a78;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.clock-details label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* At least 16px, or iPhones zoom in on the menu. */
+.clock-details select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  color: inherit;
+  background: white;
+  border: 1px solid #8591aa;
+  border-radius: 8px;
+}
+
+.clock-details select:focus-visible {
+  outline: 3px solid #e37625;
+  outline-offset: 1px;
+}
+
+/* Phones held sideways: put the buttons beside the settings. */
+@media (height < 30rem) and (width >= 34rem) {
+  .setup #window {
+    width: min(100%, 44rem);
+    grid-template-columns: 1fr 1fr;
+    column-gap: 32px;
+  }
+
+  .setup .windowtitle {
+    grid-column: 1 / -1;
+  }
+
+  .setup .start {
+    align-content: end;
+    margin-top: 0;
+  }
+
+  .setup .option {
+    width: 46px;
+  }
 }
 
 /* Leaves the board visible, unlike a window. */
@@ -1032,86 +1122,6 @@ button.menu-item:active {
   .replay button.menu-item:last-child {
     grid-column: 1 / -1;
   }
-}
-
-.paces {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  padding: 4px;
-  background: #eaf0fb;
-  border-radius: 12px;
-}
-
-.pace {
-  min-height: 44px;
-  padding: 6px 2px;
-  font: inherit;
-  font-weight: 700;
-  line-height: 1.25;
-  color: #4a5a78;
-  cursor: pointer;
-  background: none;
-  border: 0;
-  border-radius: 9px;
-  touch-action: manipulation;
-}
-
-/* As tall with a clock as without, so that the buttons stay in place. */
-.pace-details {
-  display: grid;
-  align-content: center;
-  gap: 14px;
-  min-height: 8rem;
-  text-transform: none;
-}
-
-.pace-details p {
-  margin: 0;
-  color: #4a5a78;
-}
-
-.pace-settings {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.pace-settings label {
-  display: grid;
-  gap: 4px;
-  font-size: 0.8rem;
-  white-space: nowrap;
-}
-
-/* At least 16px, or iPhones zoom in on the menu. */
-.pace-settings select {
-  width: 100%;
-  min-height: 44px;
-  padding: 0 10px;
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 700;
-  color: inherit;
-  background: white;
-  border: 1px solid #8591aa;
-  border-radius: 8px;
-}
-
-.pace-settings select:focus-visible {
-  outline: 3px solid #e37625;
-  outline-offset: 1px;
-}
-
-.pace[aria-pressed="true"] {
-  color: #17243b;
-  background: white;
-  box-shadow: 0 1px 4px #132a4c33;
-}
-
-.pace:focus-visible {
-  outline: 3px solid #e37625;
-  outline-offset: 1px;
 }
 
 .clock {

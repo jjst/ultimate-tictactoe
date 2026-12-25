@@ -74,6 +74,11 @@ async function choose(window, label) {
   await click(window, button);
 }
 
+async function pick(window, label) {
+  const selector = `.options [aria-label="${label}"]`;
+  await click(window, window.document.querySelector(selector));
+}
+
 // Plays the first free cell until the game ends. After each turn, all the marks
 // that were on the board must still be the same elements.
 async function playWholeGame(window) {
@@ -97,6 +102,7 @@ async function playWholeGame(window) {
 test("only new marks are drawn, with two players on one screen", async (t) => {
   const window = start(t);
   await choose(window, "2 Players (local)");
+  await choose(window, "Play");
   await playWholeGame(window);
 });
 
@@ -119,10 +125,10 @@ test("only new marks are drawn, behind the menu", async (t) => {
 for (const side of ["X", "O"]) {
   test(`only new marks are drawn, against the AI as ${side}`, async (t) => {
     const window = start(t);
-    const option = `.sides [aria-label="${side}"]`;
-    await click(window, window.document.querySelector(option));
     await choose(window, "1 Player vs AI");
-    await choose(window, "Easy");
+    await pick(window, side);
+    await pick(window, "Easy");
+    await choose(window, "Play");
     await playWholeGame(window);
   });
 }
@@ -131,6 +137,7 @@ test("only new marks are drawn, when stepping through a replay", async (t) => {
   const window = start(t);
   const { document } = window;
   await choose(window, "2 Players (local)");
+  await choose(window, "Play");
   await playWholeGame(window);
   await choose(window, "Watch replay");
   await click(window, document.querySelector('[aria-label="Pause"]'));
