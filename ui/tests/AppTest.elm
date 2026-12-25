@@ -389,7 +389,7 @@ tests =
                         |> ensureSeats { solid = [ "Your turn" ], tinted = [] }
                         |> ensureTargets { x = 9, o = 0 }
                         |> clickEmptyCell "active-board" 0
-                        |> ensureSeats { solid = [], tinted = [ "AI is thinking…" ] }
+                        |> ensureSeats { solid = [], tinted = [ "Thinking…" ] }
                         |> ensureTargets { x = 0, o = 1 }
                         |> ProgramTest.advanceTime 1000
                         |> ensureSeats { solid = [ "Your turn" ], tinted = [] }
@@ -420,7 +420,7 @@ tests =
             [ test "lets the AI start when playing as O" <|
                 \_ ->
                     startSoloGameAsO
-                        |> ensureSeats { solid = [], tinted = [ "AI is thinking…" ] }
+                        |> ensureSeats { solid = [], tinted = [ "Thinking…" ] }
                         |> clickEmptyCell "active-board" 0
                         |> ensureTurn "X"
                         |> ProgramTest.advanceTime 1000
@@ -464,7 +464,7 @@ tests =
                         |> ProgramTest.advanceTime 61000
                         |> ProgramTest.clickButton "Play again"
                         |> ensureTurn "X"
-                        |> ensureSeats { solid = [], tinted = [ "AI is thinking…" ] }
+                        |> ensureSeats { solid = [], tinted = [ "Thinking…" ] }
                         |> ProgramTest.done
             , test "applies to the creator of a remote game, and the link holds the other side" <|
                 \_ ->
@@ -537,6 +537,56 @@ tests =
                         |> serverIsUp
                         |> ProgramTest.clickButton "Back"
                         |> ProgramTest.expectViewHas remoteOption
+            ]
+        , describe "Leaving a game"
+            [ test "is immediate before the first move" <|
+                \_ ->
+                    startGameVsAI
+                        |> clickControl "Main menu"
+                        |> ProgramTest.expectViewHas [ text "How to play" ]
+            , test "asks first once a move is played, and can be called off" <|
+                \_ ->
+                    startGameVsAI
+                        |> clickEmptyCell "active-board" 0
+                        |> clickControl "Main menu"
+                        |> ProgramTest.ensureViewHas [ text "You can't come back to this game." ]
+                        |> ProgramTest.advanceTime 1000
+                        |> ProgramTest.clickButton "Keep playing"
+                        |> ProgramTest.ensureViewHasNot [ text "Leave the game?" ]
+                        |> ensureTurn "X"
+                        |> emptyCells 79
+            , test "forgets the game, even while the AI is thinking" <|
+                \_ ->
+                    startGameVsAI
+                        |> clickEmptyCell "active-board" 0
+                        |> clickControl "Main menu"
+                        |> ProgramTest.clickButton "Leave game"
+                        |> ProgramTest.advanceTime 1000
+                        |> ProgramTest.ensureViewHas [ text "How to play" ]
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.clickButton "Play"
+                        |> ensureTurn "X"
+                        |> emptyCells 81
+            , test "gives way to the result if the game ends meanwhile" <|
+                \_ ->
+                    start ""
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> setClock "Bullet" []
+                        |> ProgramTest.clickButton "Play"
+                        |> clickEmptyCell "active-board" 0
+                        |> clickControl "Main menu"
+                        |> ProgramTest.advanceTime 61000
+                        |> ProgramTest.ensureViewHas [ text "X wins!" ]
+                        |> ProgramTest.clickButton "Play again"
+                        |> ProgramTest.expectViewHasNot [ text "Leave the game?" ]
+            , test "always asks in a remote game, then disconnects" <|
+                \_ ->
+                    startedRemoteGame
+                        |> clickControl "Main menu"
+                        |> ProgramTest.ensureViewHas [ text "The other player will be left waiting for you." ]
+                        |> ProgramTest.clickButton "Leave game"
+                        |> ProgramTest.ensureBrowserUrl (Expect.equal "https://game.example/project/")
+                        |> expectDisconnected
             ]
         , describe "Two local players"
             [ test "take turns" <|

@@ -68,6 +68,7 @@ type alias Model =
     , demo : Demo.Model -- Plays behind the menus
     , serverCheck : ServerCheck
     , invitation : Invitation.Status
+    , isLeaving : Bool -- Whether to ask before leaving the game under way
     , replay : Maybe Replay.Model
     , result : Maybe GameServer.Score
     , requestedBy : Maybe Player
@@ -135,6 +136,7 @@ init conf url =
             , demo = Demo.init
             , serverCheck = { number = 0, isUp = False }
             , invitation = Invitation.NotCopied
+            , isLeaving = False
             , replay = Nothing
             , result = Nothing
             , requestedBy = Nothing
@@ -177,6 +179,8 @@ type Msg
     | ReplayMsg Replay.Msg
     | RequestedRematch Int
     | RequestedMainMenu
+    | PressedLeave
+    | ResumedGame
     | CheckedServer { number : Int, retries : Int } Bool
     | RetriedServerCheck { number : Int, retries : Int }
     | RequestedShare String
@@ -204,7 +208,7 @@ update : Msg -> Model -> ( Model, Effect Msg )
 update msg model =
     let
         ( handledModel, effect ) =
-            handle msg model |> Tuple.mapFirst (stopOutdatedReplay model)
+            handle msg model |> Tuple.mapFirst (stopOutdatedReplay model >> stopLeavingFinishedGame)
 
         ( checkedModel, menuEffect ) =
             if showsMainMenu handledModel && not (showsDemo model) then
@@ -235,6 +239,22 @@ keepTicking model =
 
     else
         ( model, Effect.None )
+
+
+{-| The game may end, or the opponent leave, before the player answers.
+-}
+stopLeavingFinishedGame : Model -> Model
+stopLeavingFinishedGame model =
+    if model.isLeaving && not (isUnderWay model) then
+        { model | isLeaving = False }
+
+    else
+        model
+
+
+isUnderWay : Model -> Bool
+isUnderWay model =
+    seating model /= Nothing && winner model == Nothing
 
 
 {-| Go back to the result when the opponent asks for a rematch, and leave the replay when
@@ -338,6 +358,17 @@ handle msg ({ gameState, gameSettings } as model) =
             ( { model | gameSettings = NotYetSelected, result = Nothing, requestedBy = Nothing, gameState = UltimateTicTacToe.init, clock = Nothing, invitation = Invitation.NotCopied }
             , Effect.ReplaceUrl model.baseUrl.path
             )
+
+        PressedLeave ->
+            if List.isEmpty gameState.moves && remoteGameId model == Nothing then
+                -- There is nothing to lose
+                handle RequestedMainMenu model
+
+            else
+                ( { model | isLeaving = True }, Effect.None )
+
+        ResumedGame ->
+            ( { model | isLeaving = False }, Effect.None )
 
         ChoseMainMenuOption (Play gameMode) ->
             ( { model | gameSettings = SettingUp gameMode }, Effect.None )
@@ -947,7 +978,11 @@ viewGame ({ gameState, gameSettings } as model) =
                     Just (viewSetup mode model)
 
                 _ ->
-                    Nothing
+                    if model.isLeaving then
+                        Just (viewLeaving model)
+
+                    else
+                        Nothing
     in
     [ viewSeats model
     , gameBoardView
@@ -1063,14 +1098,42 @@ move when a game starts.
 -}
 viewSeats : Model -> Html Msg
 viewSeats model =
-    div [ HA.class "seats", HA.attribute "role" "status" ]
+    div [ HA.class "seats" ]
         (case seating model of
             Nothing ->
                 []
 
             Just maybeOpponent ->
-                List.map (viewSeat model maybeOpponent) [ X, O ]
+                [ if isUnderWay model then
+                    button
+                        [ HA.class "exit", HA.attribute "aria-label" "Main menu", HA.title "Main menu", onClick PressedLeave ]
+                        [ Icon.home ]
+
+                  else
+                    -- The result screen has its own button
+                    text ""
+                , div [ HA.class "players", HA.attribute "role" "status" ]
+                    (List.map (viewSeat model maybeOpponent) [ X, O ])
+                ]
         )
+
+
+viewLeaving : Model -> Html Msg
+viewLeaving model =
+    let
+        consequence =
+            if remoteGameId model == Nothing then
+                "You can't come back to this game."
+
+            else
+                "The other player will be left waiting for you."
+    in
+    Window.show "Leave the game?"
+        []
+        [ div [ HA.class "message" ] [ text consequence ]
+        , button [ HA.class "menu-item", onClick ResumedGame ] [ text "Keep playing" ]
+        , button [ HA.class "menu-item secondary", onClick RequestedMainMenu ] [ text "Leave game" ]
+        ]
 
 
 {-| Against someone else, which player is on this screen, and who the other one is.
@@ -1123,7 +1186,7 @@ viewSeat model maybeOpponent player =
                     "You"
 
                 ( Just ( _, AI ), False, True ) ->
-                    "AI is thinking…"
+                    "Thinking…"
 
                 ( Just ( _, AI ), False, False ) ->
                     "AI"
