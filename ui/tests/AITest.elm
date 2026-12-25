@@ -357,4 +357,33 @@ tests =
                 AI.score Player.X board
                     |> Expect.equal
                         2
+        , let
+            bestMove player =
+                fromString player
+                    (Just ( I2, I2 ))
+                    (String.replace "p"
+                        (String.toLower (Player.toString player))
+                        """
+                 _ _ _ | _ _ _ | _ _ _
+                 _ _ _ | p p p | _ _ _
+                 _ _ _ | _ _ _ | _ _ _
+                -------+-------+-------
+                 _ _ _ | _ _ _ | _ _ _
+                 _ _ _ | p p _ | _ _ _
+                 _ _ _ | _ _ _ | _ _ _
+                -------+-------+-------
+                 _ _ _ | _ _ _ | _ _ _
+                 _ _ _ | p p p | _ _ _
+                 _ _ _ | _ _ _ | _ _ _
+                """
+                    )
+                    |> orCrash
+                    |> AI.scoreMoves
+                    |> List.head
+                    |> Maybe.map (\{ move, score } -> ( move, score ))
+          in
+          test "finds the winning move on either side" <|
+            \_ ->
+                List.map bestMove [ Player.X, Player.O ]
+                    |> Expect.equal (List.repeat 2 (Just ( { boardCoords = ( I2, I2 ), cellCoords = ( I2, I3 ) }, AI.maxScore )))
         ]

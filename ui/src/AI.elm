@@ -77,7 +77,7 @@ scoreMoves gameState =
     let
         minimaxScore : Move -> Int
         minimaxScore move =
-            minimax (performMove gameState.currentPlayer move gameState) 1 Minimize
+            minimax gameState.currentPlayer (performMove gameState.currentPlayer move gameState) 1 Minimize
 
         -- List all potential moves
         potentialMoves =
@@ -226,19 +226,20 @@ type Action
 
 
 
--- Assume that AI is always O for now
+-- The value of a position for the given player, whichever side they are on
 
 
-minimax : GameState -> Int -> Action -> Int
-minimax ticTacToe depth action =
+minimax : Player -> GameState -> Int -> Action -> Int
+minimax player ticTacToe depth action =
     case UltimateTicTacToe.winner ticTacToe.board of
         Just winner ->
             case winner of
-                Left X ->
-                    -maxScore
+                Left p ->
+                    if p == player then
+                        maxScore
 
-                Left O ->
-                    maxScore
+                    else
+                        -maxScore
 
                 Right Draw ->
                     0
@@ -249,7 +250,11 @@ minimax ticTacToe depth action =
                     scores =
                         evalPosition ticTacToe
                 in
-                scores.o - scores.x
+                if player == O then
+                    scores.o - scores.x
+
+                else
+                    scores.x - scores.o
 
             else
                 case action of
@@ -259,7 +264,7 @@ minimax ticTacToe depth action =
                                 validMoves ticTacToe
                                     |> List.map
                                         (\move ->
-                                            minimax (performMove ticTacToe.currentPlayer move ticTacToe) (depth - 1) Minimize
+                                            minimax player (performMove ticTacToe.currentPlayer move ticTacToe) (depth - 1) Minimize
                                         )
 
                             max =
@@ -273,7 +278,7 @@ minimax ticTacToe depth action =
                                 validMoves ticTacToe
                                     |> List.map
                                         (\move ->
-                                            minimax (performMove ticTacToe.currentPlayer move ticTacToe) (depth - 1) Maximize
+                                            minimax player (performMove ticTacToe.currentPlayer move ticTacToe) (depth - 1) Maximize
                                         )
 
                             min =

@@ -93,6 +93,10 @@ simulateEffect effect =
                 |> SimulatedEffect.Task.succeed
                 |> SimulatedEffect.Task.perform toMsg
 
+        Effect.PickSide toMsg ->
+            SimulatedEffect.Task.succeed Player.X
+                |> SimulatedEffect.Task.perform toMsg
+
         Effect.GenerateGameId toMsg ->
             SimulatedEffect.Task.succeed "ABCD"
                 |> SimulatedEffect.Task.perform toMsg
@@ -157,6 +161,23 @@ startGameVsAI =
     start ""
         |> ProgramTest.clickButton "1 Player vs AI"
         |> ProgramTest.clickButton "Easy"
+
+
+startSoloGameAsO : Game
+startSoloGameAsO =
+    start ""
+        |> ProgramTest.clickButton "O"
+        |> ProgramTest.clickButton "1 Player vs AI"
+        |> ProgramTest.clickButton "Easy"
+
+
+ensureSide : String -> Game -> Game
+ensureSide name =
+    ProgramTest.ensureView
+        (Query.find [ class "side" ]
+            >> Query.find [ attribute (HA.attribute "aria-pressed" "true") ]
+            >> Query.has [ text name ]
+        )
 
 
 {-| Click the nth empty cell of the first board with the given class.
@@ -255,6 +276,11 @@ serverIsDown =
 invitationLink : String
 invitationLink =
     "https://game.example/project/?game=ABCD"
+
+
+invitationLinkAsX : String
+invitationLinkAsX =
+    invitationLink ++ "&as=x"
 
 
 remoteOption : List Test.Html.Selector.Selector
@@ -388,6 +414,87 @@ tests =
                         |> ProgramTest.advanceTime 1000
                         |> ensureTurn "X"
                         |> emptyCells 77
+            ]
+        , describe "The choice of a side"
+            [ test "lets the AI start when playing as O" <|
+                \_ ->
+                    startSoloGameAsO
+                        |> ensureSeats { solid = [], tinted = [ "AI is thinking…" ] }
+                        |> clickEmptyCell "active-board" 0
+                        |> ensureTurn "X"
+                        |> ProgramTest.advanceTime 1000
+                        |> ensureSeats { solid = [ "Your turn" ], tinted = [] }
+                        |> ensureTurn "O"
+                        |> clickEmptyCell "active-board" 0
+                        |> ensureTurn "X"
+                        |> ProgramTest.advanceTime 1000
+                        |> ensureTurn "O"
+                        |> emptyCells 78
+            , test "is random unless chosen, and can go back to random" <|
+                \_ ->
+                    start ""
+                        |> ensureSide "Random"
+                        |> ProgramTest.clickButton "O"
+                        |> ensureSide "O"
+                        |> ProgramTest.clickButton "Random"
+                        |> ensureSide "Random"
+                        -- The tests always draw X
+                        |> ProgramTest.clickButton "1 Player vs AI"
+                        |> ProgramTest.clickButton "Easy"
+                        |> ensureSeats { solid = [ "Your turn" ], tinted = [] }
+                        |> ProgramTest.done
+            , test "is kept when playing the AI again, but the other player starts" <|
+                \_ ->
+                    start ""
+                        |> setClock "Bullet" []
+                        |> ProgramTest.clickButton "O"
+                        |> ProgramTest.clickButton "1 Player vs AI"
+                        |> ProgramTest.clickButton "Easy"
+                        |> ProgramTest.advanceTime 1000
+                        |> ProgramTest.advanceTime 61000
+                        |> ProgramTest.ensureViewHas [ text "You lost" ]
+                        |> ProgramTest.clickButton "Play again"
+                        |> ensureTurn "O"
+                        |> ensureSeats { solid = [ "Your turn" ], tinted = [] }
+                        |> clickEmptyCell "active-board" 0
+                        |> ProgramTest.advanceTime 1000
+                        |> ProgramTest.advanceTime 61000
+                        |> ProgramTest.clickButton "Play again"
+                        |> ensureTurn "X"
+                        |> ensureSeats { solid = [], tinted = [ "AI is thinking…" ] }
+                        |> ProgramTest.done
+            , test "applies to the creator of a remote game, and the link holds the other side" <|
+                \_ ->
+                    start ""
+                        |> serverIsUp
+                        |> ProgramTest.clickButton "O"
+                        |> ProgramTest.clickButton "2 Players (remote)"
+                        |> ProgramTest.simulateHttpOk "PUT" (serverUrl ++ "/games/ABCD") ""
+                        |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD O" ])
+                        |> fromServer "J O"
+                        |> ProgramTest.ensureBrowserUrl (Expect.equal invitationLinkAsX)
+                        |> ProgramTest.clickButton "Copy link"
+                        |> ProgramTest.ensureOutgoingPortValues "copyLink" Decode.string (Expect.equal [ invitationLinkAsX ])
+                        |> fromServer "E connection closed"
+                        |> fromServer "J O"
+                        |> ProgramTest.expectBrowserUrl (Expect.equal invitationLinkAsX)
+            , test "is given to the invited player by the link" <|
+                \_ ->
+                    start "?game=ABCD&as=x"
+                        |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
+                        |> fromServer "J X"
+                        |> ProgramTest.ensureBrowserUrl (Expect.equal invitationLinkAsX)
+                        |> fromServer "S"
+                        |> ensureSeats { solid = [ "Your turn" ], tinted = [] }
+                        |> ProgramTest.done
+            , test "is the other one when the side in the link is taken, which keeps the link" <|
+                \_ ->
+                    start "?game=ABCD&as=x"
+                        |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD X" ])
+                        |> fromServer "E closed"
+                        |> ProgramTest.ensureOutgoingPortValues "joinRemoteGame" Decode.string (Expect.equal [ "ABCD O" ])
+                        |> fromServer "J O"
+                        |> ProgramTest.expectBrowserUrl (Expect.equal invitationLinkAsX)
             ]
         , describe "Two local players"
             [ test "take turns" <|
@@ -796,7 +903,7 @@ tests =
                         |> fromServer "J O"
                         |> ProgramTest.ensureViewHasNot [ text "Share link" ]
                         |> ProgramTest.clickButton "Copy link"
-                        |> ProgramTest.ensureOutgoingPortValues "copyLink" Decode.string (Expect.equal [ invitationLink ])
+                        |> ProgramTest.ensureOutgoingPortValues "copyLink" Decode.string (Expect.equal [ invitationLinkAsX ])
                         |> ProgramTest.simulateIncomingPort "linkCopied" (Encode.bool True)
                         |> ProgramTest.ensureViewHas [ text "Link copied!" ]
                         |> ProgramTest.advanceTime 2000
@@ -817,7 +924,7 @@ tests =
                         |> fromServer "L X"
                         |> ProgramTest.advanceTime 60000
                         |> ProgramTest.clickButton "Share link"
-                        |> ProgramTest.expectOutgoingPortValues "shareLink" Decode.string (Expect.equal [ invitationLink, invitationLink ])
+                        |> ProgramTest.expectOutgoingPortValues "shareLink" Decode.string (Expect.equal [ invitationLinkAsX, invitationLinkAsX ])
             , test "starts on an empty board after another game" <|
                 \_ ->
                     start ""
@@ -937,7 +1044,7 @@ tests =
                         |> ProgramTest.advanceTime 59000
                         |> ProgramTest.ensureViewHasNot [ text "Oh no!" ]
                         |> ProgramTest.advanceTime 1000
-                        |> ProgramTest.expectViewHas [ text "Oh no!", text invitationLink ]
+                        |> ProgramTest.expectViewHas [ text "Oh no!", text invitationLinkAsX ]
             , test "joins again when the connection is lost, keeping the game" <|
                 \_ ->
                     startedRemoteGame

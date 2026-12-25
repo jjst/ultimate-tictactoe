@@ -12,7 +12,7 @@ import Clock
 import GameId exposing (GameId)
 import GameServer
 import Invitation
-import Player exposing (Player)
+import Player exposing (Player(..))
 import Process
 import Random
 import Task
@@ -28,6 +28,7 @@ type Effect msg
     | Tick Float (Time.Posix -> msg)
     | GetAIMove AI.Difficulty UltimateTicTacToe.GameState (Maybe UltimateTicTacToe.Move -> msg)
     | GetRandomMove UltimateTicTacToe.GameState (Maybe UltimateTicTacToe.Move -> msg)
+    | PickSide (Player -> msg)
     | GenerateGameId (GameId -> msg)
     | CheckServer GameServer.ServerUrl (Bool -> msg)
     | CreateGame GameServer.ServerUrl GameId Clock.Pace (GameServer.CreateGameResult -> msg)
@@ -62,6 +63,9 @@ perform key effect =
 
         GetRandomMove gameState toMsg ->
             Random.generate toMsg (AI.randomMoveGenerator gameState)
+
+        PickSide toMsg ->
+            Random.generate toMsg (Random.uniform X [ O ])
 
         GenerateGameId toMsg ->
             GameServer.generateGameId toMsg

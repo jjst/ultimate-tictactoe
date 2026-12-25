@@ -61,6 +61,7 @@ type alias Model =
     , gameSettings : GameSettings
     , isSettingClock : Bool -- Shown instead of the main menu
     , pace : Clock.Pace -- Chosen in the menu, for the next games
+    , side : Maybe Player -- Also chosen in the menu. Nothing picks one at random for each game
     , clock : Maybe Clock
     , isTicking : Bool -- Whether a tick is on its way
     , demo : Demo.Model -- Plays behind the menus
@@ -86,8 +87,14 @@ type alias ServerCheck =
 
 type SinglePlayerState
     = ChoosingDifficulty
-    | WaitingForAI AI.Difficulty
-    | Playing AI.Difficulty
+    | WaitingForAI SoloGame
+    | Playing SoloGame
+
+
+type alias SoloGame =
+    { difficulty : AI.Difficulty
+    , player : Player -- The human. The AI is on the other side
+    }
 
 
 type RemoteState
@@ -122,6 +129,7 @@ init conf url =
             , gameSettings = NotYetSelected
             , isSettingClock = False
             , pace = Clock.Unlimited
+            , side = Nothing
             , clock = Nothing
             , isTicking = False
             , demo = Demo.init
@@ -133,18 +141,18 @@ init conf url =
             , departures = 0
             }
     in
-    case UrlUtils.gameId conf.basePath url of
+    case UrlUtils.invitation conf.basePath url of
         Nothing ->
             openMainMenu model
 
-        Just gameId ->
+        Just { gameId, side } ->
             if conf.remotePlayServerUrl == Nothing then
-                ( { model | gameSettings = Remote2Players gameId Player.O (RemoteError (Expected "Remote play is not available at the moment.")) }
+                ( { model | gameSettings = Remote2Players gameId side (RemoteError (Expected "Remote play is not available at the moment.")) }
                 , Effect.None
                 )
 
             else
-                joinRemoteGame gameId Player.O model
+                joinRemoteGame gameId side model
 
 
 
@@ -159,10 +167,13 @@ type Msg
     | OpenedClockSettings
     | ClosedClockSettings
     | ChosePace Clock.Pace
+    | ChoseSide (Maybe Player)
     | Ticked Time.Posix
     | TutorialMsg Tutorial.Msg
     | DemoMsg Demo.Msg
     | ChoseDifficulty AI.Difficulty
+    | StartedSoloGame SoloGame { starter : Player }
+    | StartedRemoteGame Player
     | RequestedReplay
     | ReplayMsg Replay.Msg
     | RequestedRematch Int
@@ -244,9 +255,9 @@ handle msg ({ gameState, gameSettings } as model) =
     case msg of
         WaitedForAI ->
             case gameSettings of
-                LocalVsAI (WaitingForAI difficulty) ->
+                LocalVsAI (WaitingForAI { difficulty, player }) ->
                     ( model
-                    , Effect.GetAIMove difficulty gameState moveOrIgnore
+                    , Effect.GetAIMove difficulty gameState (moveOrIgnore (Player.opponent player))
                     )
 
                 _ ->
@@ -274,28 +285,16 @@ handle msg ({ gameState, gameSettings } as model) =
                     , Effect.None
                     )
 
-                LocalVsAI (Playing difficulty) ->
-                    let
-                        played =
-                            performMove player move model
-                    in
-                    if played.gameState.currentPlayer == Player.O && winner played == Nothing then
-                        ( { played | gameSettings = LocalVsAI (WaitingForAI difficulty) }
-                        , Effect.Sleep 1000 WaitedForAI
-                        )
+                LocalVsAI (Playing solo) ->
+                    continueSoloGame solo (performMove player move model)
 
-                    else
-                        ( played
-                        , Effect.None
-                        )
-
-                LocalVsAI (WaitingForAI difficulty) ->
-                    if player == Player.O then
+                LocalVsAI (WaitingForAI solo) ->
+                    if player /= solo.player then
                         let
                             played =
                                 performMove player move model
                         in
-                        ( { played | gameSettings = LocalVsAI (Playing difficulty) }
+                        ( { played | gameSettings = LocalVsAI (Playing solo) }
                         , Effect.None
                         )
 
@@ -353,6 +352,9 @@ handle msg ({ gameState, gameSettings } as model) =
         ChosePace pace ->
             ( { model | pace = pace }, Effect.None )
 
+        ChoseSide side ->
+            ( { model | side = side }, Effect.None )
+
         Ticked now ->
             ( { model | isTicking = False, clock = Maybe.map (Clock.tick now) model.clock }, Effect.None )
 
@@ -380,7 +382,15 @@ handle msg ({ gameState, gameSettings } as model) =
                 ( model, Effect.None )
 
         ChoseDifficulty difficulty ->
-            chooseDifficulty difficulty model
+            withSide (\player -> StartedSoloGame { difficulty = difficulty, player = player } { starter = X }) model
+
+        StartedSoloGame solo { starter } ->
+            startSoloGame solo starter model
+
+        StartedRemoteGame player ->
+            ( model
+            , Effect.GenerateGameId (\gameId -> RemoteGameMsg gameId player RemoteGameIdCreated)
+            )
 
         RemoteGameMsg gameId player message ->
             if message == RemoteGameIdCreated || remoteGameId model == Just gameId then
@@ -638,7 +648,7 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
             if p == player then
                 -- We successfully joined the game! The server now sends all its moves.
                 ( { model | gameSettings = Remote2Players gameId player WaitingForPlayers, gameState = UltimateTicTacToe.init, clock = Nothing, result = Nothing, requestedBy = Nothing }
-                , Effect.ReplaceUrl (Url.toString (UrlUtils.gameUrl model.baseUrl gameId))
+                , showInvitationInUrl gameId player model
                 )
 
             else
@@ -720,6 +730,30 @@ handleRemoteMessage gameId player message ({ gameSettings } as model) =
             )
 
 
+{-| The address of the game can be shared too, so it holds the side of the player who was
+invited, for both players. It stays the same when they reconnect.
+-}
+showInvitationInUrl : GameId.GameId -> Player -> Model -> Effect Msg
+showInvitationInUrl gameId player model =
+    let
+        show side =
+            Effect.ReplaceUrl (Url.toString (UrlUtils.gameUrl model.baseUrl { gameId = gameId, side = side }))
+    in
+    case model.gameSettings of
+        Remote2Players _ _ Creating ->
+            show (Player.opponent player)
+
+        Remote2Players _ _ (Joining FirstTry) ->
+            show player
+
+        Remote2Players _ _ (Joining SecondTry) ->
+            -- The side in the link was taken
+            show (Player.opponent player)
+
+        _ ->
+            Effect.None
+
+
 failToConnect : GameId.GameId -> Player -> Model -> ( Model, Effect Msg )
 failToConnect gameId player model =
     ( { model | gameSettings = Remote2Players gameId player (RemoteError UnexpectedOther) }
@@ -741,9 +775,7 @@ chooseGameMode mode model =
             )
 
         GameMode.TwoPlayersRemote ->
-            ( model
-            , Effect.GenerateGameId (\gameId -> RemoteGameMsg gameId Player.X RemoteGameIdCreated)
-            )
+            withSide StartedRemoteGame model
 
 
 joinRemoteGame : GameId.GameId -> Player -> Model -> ( Model, Effect Msg )
@@ -762,18 +794,47 @@ joinRemoteGame gameId player model =
     )
 
 
-chooseDifficulty : AI.Difficulty -> Model -> ( Model, Effect Msg )
-chooseDifficulty difficulty model =
-    ( { model | gameSettings = LocalVsAI (Playing difficulty), gameState = UltimateTicTacToe.init, clock = Clock.init model.pace }
-    , Effect.None
-    )
+{-| Start a game on the side chosen in the menu.
+-}
+withSide : (Player -> Msg) -> Model -> ( Model, Effect Msg )
+withSide toMsg model =
+    case model.side of
+        Just player ->
+            handle (toMsg player) model
+
+        Nothing ->
+            ( model, Effect.PickSide toMsg )
 
 
-moveOrIgnore : Maybe UltimateTicTacToe.Move -> Msg
-moveOrIgnore maybeMove =
+startSoloGame : SoloGame -> Player -> Model -> ( Model, Effect Msg )
+startSoloGame solo starter model =
+    let
+        empty =
+            UltimateTicTacToe.init
+    in
+    continueSoloGame solo { model | gameState = { empty | currentPlayer = starter }, clock = Clock.init model.pace }
+
+
+{-| Let the AI think if it is its turn.
+-}
+continueSoloGame : SoloGame -> Model -> ( Model, Effect Msg )
+continueSoloGame solo model =
+    if model.gameState.currentPlayer /= solo.player && winner model == Nothing then
+        ( { model | gameSettings = LocalVsAI (WaitingForAI solo) }
+        , Effect.Sleep 1000 WaitedForAI
+        )
+
+    else
+        ( { model | gameSettings = LocalVsAI (Playing solo) }
+        , Effect.None
+        )
+
+
+moveOrIgnore : Player -> Maybe UltimateTicTacToe.Move -> Msg
+moveOrIgnore player maybeMove =
     case maybeMove of
         Just move ->
-            PerformedMove Player.O move
+            PerformedMove player move
 
         Nothing ->
             Ignored
@@ -882,8 +943,8 @@ viewGame ({ gameState, gameSettings } as model) =
                 Remote2Players gameId player WaitingForPlayers ->
                     Just (viewWaitingForPlayerMenu model gameId player)
 
-                Remote2Players gameId _ PlayerDisconnected ->
-                    Just (viewPlayerDisconnectedMenu model gameId)
+                Remote2Players gameId player PlayerDisconnected ->
+                    Just (viewPlayerDisconnectedMenu model gameId player)
 
                 Remote2Players _ player OpponentAway ->
                     Just (viewOpponentAway (Player.opponent player))
@@ -925,11 +986,11 @@ showsDemo model =
 resultMode : Model -> GameResult.Mode Msg
 resultMode model =
     case model.gameSettings of
-        LocalVsAI (Playing difficulty) ->
-            soloResult difficulty
+        LocalVsAI (Playing solo) ->
+            soloResult solo model.gameState
 
-        LocalVsAI (WaitingForAI difficulty) ->
-            soloResult difficulty
+        LocalVsAI (WaitingForAI solo) ->
+            soloResult solo model.gameState
 
         Remote2Players _ player state ->
             let
@@ -971,11 +1032,13 @@ resultMode model =
             GameResult.Local (ChoseMainMenuOption (Play GameMode.TwoPlayersLocal))
 
 
-soloResult : AI.Difficulty -> GameResult.Mode Msg
-soloResult difficulty =
+{-| Playing again works like an online rematch: same marks, but the other player starts.
+-}
+soloResult : SoloGame -> UltimateTicTacToe.GameState -> GameResult.Mode Msg
+soloResult solo gameState =
     let
         label =
-            case difficulty of
+            case solo.difficulty of
                 AI.Easy ->
                     "Easy"
 
@@ -985,7 +1048,7 @@ soloResult difficulty =
                 AI.Hard ->
                     "Hard"
     in
-    GameResult.Solo label (ChoseDifficulty difficulty)
+    GameResult.Solo label solo.player (StartedSoloGame solo { starter = Player.opponent (UltimateTicTacToe.starter gameState) })
 
 
 type Opponent
@@ -1019,8 +1082,11 @@ seating { gameSettings } =
         LocalVsAI ChoosingDifficulty ->
             Nothing
 
-        LocalVsAI _ ->
-            Just (Just ( X, AI ))
+        LocalVsAI (Playing { player }) ->
+            Just (Just ( player, AI ))
+
+        LocalVsAI (WaitingForAI { player }) ->
+            Just (Just ( player, AI ))
 
         Local2Players ->
             Just Nothing
@@ -1156,31 +1222,33 @@ viewWaitingForPlayerMenu model gameId player =
             [ p [] [ text "Send them this link. The game starts as soon as they open it." ]
             , p [] [ text "You play as ", viewMark player ]
             ]
-        , viewInvitation model gameId
+        , viewInvitation model gameId player
         , viewWaiting "Waiting for the other player"
         , viewCancel
         ]
 
 
-viewPlayerDisconnectedMenu : Model -> GameId.GameId -> Html Msg
-viewPlayerDisconnectedMenu model gameId =
+viewPlayerDisconnectedMenu : Model -> GameId.GameId -> Player -> Html Msg
+viewPlayerDisconnectedMenu model gameId player =
     Window.show "Oh no!"
         []
         [ div [ HA.class "menu-item message" ]
             [ p [] [ text "The other player disconnected. They can use this link to join again." ]
             ]
-        , viewInvitation model gameId
+        , viewInvitation model gameId player
         , viewWaiting "Waiting for them to come back"
         , viewCancel
         ]
 
 
-viewInvitation : Model -> GameId.GameId -> Html Msg
-viewInvitation { baseUrl, config, invitation } gameId =
+{-| The link lets someone play against the given player.
+-}
+viewInvitation : Model -> GameId.GameId -> Player -> Html Msg
+viewInvitation { baseUrl, config, invitation } gameId player =
     Invitation.view
         { canShare = config.canShare, onShare = RequestedShare, onCopy = RequestedCopy }
         invitation
-        (Url.toString (UrlUtils.gameUrl baseUrl gameId))
+        (Url.toString (UrlUtils.gameUrl baseUrl { gameId = gameId, side = Player.opponent player }))
 
 
 viewWaiting : String -> Html Msg
@@ -1206,7 +1274,7 @@ viewChooseDifficultyMenu =
 
 
 viewMainMenu : Model -> Html Msg
-viewMainMenu { serverCheck, pace } =
+viewMainMenu { serverCheck, pace, side } =
     let
         contents =
             [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ Icon.robot, text "1 Player vs AI" ]
@@ -1220,9 +1288,42 @@ viewMainMenu { serverCheck, pace } =
                    )
                 ++ [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ Icon.help, text "How to play" ]
                    , button [ HA.class "menu-item secondary", onClick OpenedClockSettings ] [ Icon.clock, text ("Clock: " ++ Clock.describe pace) ]
+                   , viewSideChoice side
                    ]
     in
     Window.show "Ultimate Tic-Tac-Toe" [ HA.class "window-fade-in" ] contents
+
+
+{-| For games against the AI and online. Local players can agree on who starts.
+-}
+viewSideChoice : Maybe Player -> Html Msg
+viewSideChoice side =
+    div [ HA.class "side" ]
+        [ p [ HA.id "side-label" ] [ text "You play as (X starts)" ]
+        , div [ HA.class "paces", HA.attribute "role" "group", HA.attribute "aria-labelledby" "side-label" ]
+            [ viewChoice "Random" (ChoseSide Nothing) (side == Nothing)
+            , viewChoice "X" (ChoseSide (Just X)) (side == Just X)
+            , viewChoice "O" (ChoseSide (Just O)) (side == Just O)
+            ]
+        ]
+
+
+{-| One of a few options, side by side.
+-}
+viewChoice : String -> Msg -> Bool -> Html Msg
+viewChoice name msg isChosen =
+    button
+        [ HA.class "pace"
+        , HA.attribute "aria-pressed"
+            (if isChosen then
+                "true"
+
+             else
+                "false"
+            )
+        , onClick msg
+        ]
+        [ text name ]
 
 
 viewClockSettings : Clock.Pace -> Html Msg
@@ -1236,19 +1337,8 @@ viewClockSettings pace =
                 Clock.Unlimited ->
                     False
 
-        option name choice isChosen =
-            button
-                [ HA.class "pace"
-                , HA.attribute "aria-pressed"
-                    (if isChosen then
-                        "true"
-
-                     else
-                        "false"
-                    )
-                , onClick (ChosePace choice)
-                ]
-                [ text name ]
+        option name choice =
+            viewChoice name (ChosePace choice)
     in
     -- The same class as the main menu, which would otherwise fade in again on the way back
     Window.show "Clock"
@@ -1313,15 +1403,19 @@ viewGameState ({ gameSettings, gameState } as model) =
         msgType =
             case gameSettings of
                 LocalVsAI _ ->
-                    PerformedMove Player.X
+                    -- Not the current player: clicks during the AI's turn must not play for it
+                    PerformedMove (Maybe.withDefault X playingAs)
 
                 _ ->
                     PerformedMove gameState.currentPlayer
 
         playingAs =
             case gameSettings of
-                LocalVsAI _ ->
-                    Just Player.X
+                LocalVsAI (Playing { player }) ->
+                    Just player
+
+                LocalVsAI (WaitingForAI { player }) ->
+                    Just player
 
                 Local2Players ->
                     Just gameState.currentPlayer

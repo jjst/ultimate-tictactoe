@@ -116,12 +116,15 @@ test("only new marks are drawn, behind the menu", async (t) => {
   }
 });
 
-test("only new marks are drawn, against the AI", async (t) => {
-  const window = start(t);
-  await choose(window, "1 Player vs AI");
-  await choose(window, "Easy");
-  await playWholeGame(window);
-});
+for (const side of ["X", "O"]) {
+  test(`only new marks are drawn, against the AI as ${side}`, async (t) => {
+    const window = start(t);
+    await choose(window, side);
+    await choose(window, "1 Player vs AI");
+    await choose(window, "Easy");
+    await playWholeGame(window);
+  });
+}
 
 test("only new marks are drawn, when stepping through a replay", async (t) => {
   const window = start(t);

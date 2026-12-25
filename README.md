@@ -30,6 +30,16 @@ loses. Clocks start after the first move, which earns no extra time.
 The choice applies to local, AI and online games. In an online game, the player
 who creates it chooses.
 
+### Sides
+
+Under **You play as** in the main menu, choose X, O or a random side, which is
+the default. X makes the first move. The choice applies to AI and online games.
+Playing the AI again keeps the sides, but the other player starts.
+
+In an online game, the player who creates it chooses, and the other one gets
+the side that is left. The invitation link says which: `?game=<id>` for O,
+`?game=<id>&as=x` for X. If that side is taken, the app joins as the other one.
+
 ## Multiplayer server
 
 The Scala server handles remote games over HTTP and WebSockets.

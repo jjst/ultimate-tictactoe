@@ -956,6 +956,13 @@ button.menu-item:active {
   border-radius: 12px;
 }
 
+.side p {
+  margin: 0 0 6px;
+  color: #4a5a78;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
 .pace {
   min-height: 44px;
   padding: 6px 2px;
