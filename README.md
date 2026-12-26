@@ -41,6 +41,23 @@ In an online game, the player who creates it chooses, and the other one gets
 the side that is left. The invitation link says which: `?game=<id>` for O,
 `?game=<id>&as=x` for X. If that side is taken, the app joins as the other one.
 
+## Compare AIs
+
+Make two AIs play each other, to check that a change makes one stronger or faster:
+
+```sh
+cd ui
+npm run ai-match -- advantage:3,4 hard --games 240
+```
+
+The AIs are `easy`, `normal`, `hard` and `advantage:<depths>`, which plays with the
+evaluator of the replay bar and averages searches of these depths. Add others to
+`ui/tools/AiMatch.elm`. Each pair of games starts with the same two random moves, with
+the sides swapped. Use `--seed` to play other games.
+
+Matches run on all CPU cores, so only compare times within a match. They do not tell how
+fast an AI is in a browser or on a phone.
+
 ## Multiplayer server
 
 The Scala server handles remote games over HTTP and WebSockets.

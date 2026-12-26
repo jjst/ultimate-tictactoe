@@ -1,4 +1,4 @@
-module Advantage exposing (Evaluator, evaluate, evaluator, view)
+module Advantage exposing (Evaluator, evaluate, evaluator, leadFor, view)
 
 {-| How far ahead each player is, if both play well from here.
 
@@ -183,7 +183,22 @@ type alias Position =
 {-| The share of O in this position, from 0 to 1. X has the rest.
 -}
 evaluate : Evaluator -> GameState -> Float
-evaluate (Evaluator table) { board, currentPlayer, currentBoardCoords } =
+evaluate table gameState =
+    -- The estimate at the end of a search depends on whose turn it is there. With a
+    -- single depth that would be the other player after each move, and the share would
+    -- go back and forth. Two depths in a row always end once on each player's turn.
+    toShare (leadFor table [ 3, 4 ] O gameState)
+
+
+{-| How far ahead the given player is, on average over searches of the given depths. It is
+negative when they are behind.
+
+Use this to compare positions. The share rounds to 1 when a win is certain, which hides
+the difference between a game that is won and one that is about to be.
+
+-}
+leadFor : Evaluator -> List Int -> Player -> GameState -> Float
+leadFor (Evaluator table) depths player { board, currentPlayer, currentBoardCoords } =
     let
         position =
             { boards = board |> Board.flatten |> List.map (boardIndex >> boardAt table) |> Array.fromList
@@ -194,17 +209,14 @@ evaluate (Evaluator table) { board, currentPlayer, currentBoardCoords } =
         lookAhead depth =
             search table depth -infinity infinity position
     in
-    if hasThreeInARow X position.boards then
-        0
+    if hasThreeInARow player position.boards then
+        infinity
 
-    else if hasThreeInARow O position.boards then
-        1
+    else if hasThreeInARow (Player.opponent player) position.boards then
+        -infinity
 
     else
-        -- The estimate at the end of a search depends on whose turn it is there. With a
-        -- single depth that would be the other player after each move, and the share would
-        -- go back and forth. Two depths in a row always end once on each player's turn.
-        toShare (sign currentPlayer * (lookAhead 3 + lookAhead 4) / 2)
+        sign player * sign currentPlayer * average (List.map lookAhead depths)
 
 
 boardNumber : Board.Coords -> Maybe Int
