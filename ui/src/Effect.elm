@@ -9,6 +9,7 @@ Tests can inspect these values, which is not possible with a `Cmd`.
 import AI
 import Browser.Navigation as Nav
 import Clock
+import Evaluator exposing (Evaluator)
 import GameId exposing (GameId)
 import GameServer
 import Invitation
@@ -26,7 +27,7 @@ type Effect msg
     | ReplaceUrl String
     | Sleep Float msg
     | Tick Float (Time.Posix -> msg)
-    | GetAIMove AI.Difficulty UltimateTicTacToe.GameState (Maybe UltimateTicTacToe.Move -> msg)
+    | GetAIMove Evaluator AI.Difficulty UltimateTicTacToe.GameState (Maybe UltimateTicTacToe.Move -> msg)
     | GetRandomMove UltimateTicTacToe.GameState (Maybe UltimateTicTacToe.Move -> msg)
     | PickSide (Player -> msg)
     | GenerateGameId (GameId -> msg)
@@ -58,8 +59,8 @@ perform key effect =
         Tick milliseconds toMsg ->
             Process.sleep milliseconds |> Task.andThen (\_ -> Time.now) |> Task.perform toMsg
 
-        GetAIMove difficulty gameState toMsg ->
-            AI.nextMove toMsg difficulty gameState
+        GetAIMove evaluator difficulty gameState toMsg ->
+            AI.nextMove toMsg evaluator difficulty gameState
 
         GetRandomMove gameState toMsg ->
             Random.generate toMsg (AI.randomMoveGenerator gameState)

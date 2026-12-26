@@ -1,12 +1,19 @@
 module AITest exposing (tests)
 
 import AI
+import Evaluator exposing (Evaluator)
 import Expect
 import Player
+import Random
 import Test exposing (Test, describe, test)
 import TicTacToe as T
 import Tuple3 exposing (..)
 import UltimateTicTacToe exposing (..)
+
+
+evaluator : Evaluator
+evaluator =
+    Evaluator.init ()
 
 
 orCrash : Result String a -> a
@@ -80,285 +87,7 @@ tests =
                     |> Expect.equal
                         7
         , let
-            currentBoard =
-                fromString Player.O
-                    (Just ( I2, I2 ))
-                    """
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                -------+-------+-------
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                -------+-------+-------
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                """
-                    |> orCrash
-          in
-          test "evalPosition gives 0 value if nothing played" <|
-            \_ ->
-                AI.evalPosition currentBoard
-                    |> Expect.equal
-                        { o = 8, x = 8 }
-        , let
-            currentBoard =
-                fromString Player.O
-                    Nothing
-                    """
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                -------+-------+-------
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                -------+-------+-------
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                """
-                    |> orCrash
-          in
-          test "evalPosition gives 20 bonus if free to play anywhere" <|
-            \_ ->
-                AI.evalPosition currentBoard
-                    |> Expect.equal
-                        { o = 28, x = 8 }
-        , let
-            currentBoard =
-                fromString Player.X
-                    Nothing
-                    """
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                -------+-------+-------
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                -------+-------+-------
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                """
-                    |> orCrash
-          in
-          test "evalPosition gives 20 bonus to opponent if free to play anywhere" <|
-            \_ ->
-                AI.evalPosition currentBoard
-                    |> Expect.equal
-                        { o = 8, x = 28 }
-        , let
-            currentBoard =
-                fromString Player.X
-                    (Just ( I2, I2 ))
-                    """
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | x _ _
-                -------+-------+-------
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                -------+-------+-------
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                 _ _ _ | _ _ _ | _ _ _
-                """
-                    |> orCrash
-          in
-          test "evalPosition multiplies expected row values to determine score" <|
-            \_ ->
-                AI.evalPosition currentBoard
-                    |> Expect.equal
-                        { o = 8, x = 11 }
-
-        -- 5 rows score 1, 3 rows score 2
-        , let
-            board =
-                T.fromString
-                    """
-                o o _
-                _ _ _
-                _ _ _
-                """
-                    |> orCrash
-
-            row =
-                [ board, board, board ]
-          in
-          test "computes the product of the scores of each board to evaluate a row" <|
-            \_ ->
-                AI.scoreRow Player.O row
-                    |> Expect.equal
-                        64
-        , let
-            board1 =
-                T.fromString
-                    """
-                o _ _
-                _ _ _
-                _ _ _
-                """
-                    |> orCrash
-
-            board2 =
-                T.fromString
-                    """
-                _ _ _
-                _ _ _
-                _ _ _
-                """
-                    |> orCrash
-
-            row =
-                [ board1, board2, board2 ]
-          in
-          test "computes the product of the scores of each board to evaluate a row 2" <|
-            \_ ->
-                AI.scoreRow Player.O row
-                    |> Expect.equal
-                        2
-        , let
-            board =
-                T.fromString
-                    """
-                o o _
-                _ _ _
-                _ _ _
-                """
-                    |> orCrash
-          in
-          test "gives a score of 4 to a tictactoe with 2 in a row" <|
-            \_ ->
-                AI.score Player.O board
-                    |> Expect.equal
-                        4
-        , let
-            board =
-                T.fromString
-                    """
-                o o o
-                _ _ _
-                _ _ _
-                """
-                    |> orCrash
-          in
-          test "gives a score of 6 to a won tictactoe" <|
-            \_ ->
-                AI.score Player.O board
-                    |> Expect.equal
-                        6
-        , let
-            board =
-                T.fromString
-                    """
-                o o o
-                _ _ _
-                _ _ _
-                """
-                    |> orCrash
-          in
-          test "gives a score of 0 to a lost tictactoe" <|
-            \_ ->
-                AI.score Player.X board
-                    |> Expect.equal
-                        0
-        , let
-            board =
-                T.fromString
-                    """
-                o x o
-                x o x
-                o o x
-                """
-                    |> orCrash
-          in
-          test "gives a score of 0 to a draw tictactoe" <|
-            \_ ->
-                AI.score Player.X board
-                    |> Expect.equal
-                        0
-        , let
-            board =
-                T.fromString
-                    """
-                _ x _
-                x o o
-                x o x
-                """
-                    |> orCrash
-          in
-          test "gives a score of 0 to an unwinnable tictactoe" <|
-            \_ ->
-                AI.score Player.O board
-                    |> Expect.equal
-                        0
-        , let
-            board =
-                T.fromString
-                    """
-                _ x _
-                _ _ _
-                o _ _
-                """
-                    |> orCrash
-          in
-          test "gives a score of 2 to one in a row" <|
-            \_ ->
-                AI.score Player.O board
-                    |> Expect.equal
-                        2
-        , let
-            board =
-                T.fromString
-                    """
-                _ x _
-                _ _ _
-                _ o x
-                """
-                    |> orCrash
-          in
-          test "gives a score of 1 to none in a row" <|
-            \_ ->
-                AI.score Player.O board
-                    |> Expect.equal
-                        1
-        , let
-            board =
-                T.fromString
-                    """
-                _ _ _
-                _ _ _
-                _ _ _
-                """
-                    |> orCrash
-          in
-          test "gives a score of 1 to an empty board" <|
-            \_ ->
-                AI.score Player.O board
-                    |> Expect.equal
-                        1
-        , let
-            board =
-                T.fromString
-                    """
-                _ _ _
-                _ _ _
-                x _ _
-                """
-                    |> orCrash
-          in
-          test "gives a score of 2 to this board" <|
-            \_ ->
-                AI.score Player.X board
-                    |> Expect.equal
-                        2
-        , let
-            bestMove player =
+            moves difficulty player =
                 fromString player
                     (Just ( I2, I2 ))
                     (String.replace "p"
@@ -378,12 +107,56 @@ tests =
                 """
                     )
                     |> orCrash
-                    |> AI.scoreMoves
-                    |> List.head
-                    |> Maybe.map (\{ move, score } -> ( move, score ))
+                    |> AI.moveGenerator evaluator difficulty
+                    |> Random.list 20
+                    |> (\generator -> Random.step generator (Random.initialSeed 1))
+                    |> Tuple.first
           in
-          test "finds the winning move on either side" <|
-            \_ ->
-                List.map bestMove [ Player.X, Player.O ]
-                    |> Expect.equal (List.repeat 2 (Just ( { boardCoords = ( I2, I2 ), cellCoords = ( I2, I3 ) }, AI.maxScore )))
+          describe "always takes a win, on either side"
+            (List.map
+                (\( name, difficulty ) ->
+                    test name <|
+                        \_ ->
+                            List.concatMap (moves difficulty) [ Player.X, Player.O ]
+                                |> Expect.equal (List.repeat 40 (Just { boardCoords = ( I2, I2 ), cellCoords = ( I2, I3 ) }))
+                )
+                [ ( "Easy", AI.Easy ), ( "Normal", AI.Normal ), ( "Hard", AI.Hard ) ]
+            )
+        , let
+            -- The last cell of the first row sends X to a board that wins the game
+            sendsToWin move =
+                Maybe.map .cellCoords move == Just ( I1, I3 )
+
+            moves difficulty =
+                fromString Player.O
+                    (Just ( I3, I3 ))
+                    """
+                 x x x | x x x | x x _
+                 o o _ | _ o _ | _ _ _
+                 _ _ _ | _ o _ | o _ _
+                -------+-------+-------
+                 _ _ _ | _ _ _ | _ _ _
+                 _ _ _ | o _ _ | _ _ _
+                 _ _ _ | _ _ _ | _ _ _
+                -------+-------+-------
+                 _ _ _ | _ _ _ | _ _ _
+                 _ _ _ | _ _ o | _ _ _
+                 _ _ _ | _ _ _ | _ _ o
+                """
+                    |> orCrash
+                    |> AI.moveGenerator evaluator difficulty
+                    |> Random.list 50
+                    |> (\generator -> Random.step generator (Random.initialSeed 1))
+                    |> Tuple.first
+          in
+          describe "never gives away the game on the next move"
+            (List.map
+                (\( name, difficulty ) ->
+                    test name <|
+                        \_ ->
+                            List.filter sendsToWin (moves difficulty)
+                                |> Expect.equal []
+                )
+                [ ( "Easy", AI.Easy ), ( "Normal", AI.Normal ), ( "Hard", AI.Hard ) ]
+            )
         ]

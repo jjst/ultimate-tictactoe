@@ -15,7 +15,7 @@ import {
 
 const usage =
   "Usage: npm run ai-match -- <ai> <ai> [--games 240] [--seed 1]\n" +
-  "AIs: random, easy, normal, hard, advantage:<depths> (such as advantage:3,4)";
+  "AIs: random, easy, normal, hard, depth:<depths>[:<noise>] (such as depth:3,4 or depth:1:2.5)";
 
 if (isMainThread) {
   await main();
