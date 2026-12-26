@@ -1,4 +1,4 @@
-module Icon exposing (cross, eitherMark, globe, help, home, level, next, nought, pause, people, play, previous, robot)
+module Icon exposing (cross, eitherMark, globe, help, level, menu, next, nought, pause, people, play, previous, robot)
 
 {-| Line icons for the menus and the replay, on a 24 by 24 grid. They take the color of the text and
 are hidden from screen readers, since the text next to them or the label of their button
@@ -43,9 +43,9 @@ help =
         ]
 
 
-home : Svg msg
-home =
-    icon [ path [ SA.d "M3 11.5L12 4l9 7.5M5.5 9.8V20h13V9.8M10 20v-6h4v6" ] [] ]
+menu : Svg msg
+menu =
+    icon [ path [ SA.d "M4 7h16M4 12h16M4 17h16" ] [] ]
 
 
 play : Svg msg

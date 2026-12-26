@@ -538,54 +538,106 @@ tests =
                         |> ProgramTest.clickButton "Back"
                         |> ProgramTest.expectViewHas remoteOption
             ]
-        , describe "Leaving a game"
-            [ test "is immediate before the first move" <|
-                \_ ->
-                    startGameVsAI
-                        |> clickControl "Main menu"
-                        |> ProgramTest.expectViewHas [ text "How to play" ]
-            , test "asks first once a move is played, and can be called off" <|
+        , describe "Menu during a game"
+            [ test "keeps the game, and the AI still plays" <|
                 \_ ->
                     startGameVsAI
                         |> clickEmptyCell "active-board" 0
-                        |> clickControl "Main menu"
-                        |> ProgramTest.ensureViewHas [ text "You can't come back to this game." ]
+                        |> ProgramTest.clickButton "Menu"
+                        |> ProgramTest.ensureViewHas [ text "Your game is paused." ]
                         |> ProgramTest.advanceTime 1000
-                        |> ProgramTest.clickButton "Keep playing"
-                        |> ProgramTest.ensureViewHasNot [ text "Leave the game?" ]
+                        |> ProgramTest.clickButton "Resume game"
+                        |> ProgramTest.ensureViewHasNot [ text "How to play" ]
                         |> ensureTurn "X"
                         |> emptyCells 79
-            , test "forgets the game, even while the AI is thinking" <|
+            , test "is not offered again while open, nor without a game" <|
+                \_ ->
+                    start ""
+                        |> ProgramTest.ensureViewHasNot [ class "open-menu" ]
+                        |> ProgramTest.ensureViewHasNot [ text "Resume game" ]
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.ensureViewHasNot [ text "This ends your current game." ]
+                        |> ProgramTest.clickButton "Play"
+                        |> ProgramTest.clickButton "Menu"
+                        |> ProgramTest.expectViewHasNot [ class "open-menu" ]
+            , test "keeps the game while looking at the rules or the settings of another" <|
                 \_ ->
                     startGameVsAI
                         |> clickEmptyCell "active-board" 0
-                        |> clickControl "Main menu"
-                        |> ProgramTest.clickButton "Leave game"
                         |> ProgramTest.advanceTime 1000
-                        |> ProgramTest.ensureViewHas [ text "How to play" ]
+                        |> ProgramTest.clickButton "Menu"
+                        |> ProgramTest.clickButton "How to play"
+                        |> ProgramTest.clickButton "Main menu"
+                        |> ProgramTest.clickButton "2 Players (local)"
+                        |> ProgramTest.ensureViewHas [ text "This ends your current game." ]
+                        |> ProgramTest.clickButton "Back"
+                        |> ProgramTest.clickButton "Resume game"
+                        |> emptyCells 79
+            , test "can start another game, even while the AI is thinking" <|
+                \_ ->
+                    startGameVsAI
+                        |> clickEmptyCell "active-board" 0
+                        |> ProgramTest.clickButton "Menu"
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> ProgramTest.clickButton "Play"
+                        |> ProgramTest.advanceTime 1000
+                        |> ProgramTest.ensureViewHasNot [ text "How to play" ]
                         |> ensureTurn "X"
                         |> emptyCells 81
-            , test "gives way to the result if the game ends meanwhile" <|
+            , test "pauses the clocks of a game on one device" <|
                 \_ ->
                     start ""
                         |> ProgramTest.clickButton "2 Players (local)"
                         |> setClock "Bullet" []
                         |> ProgramTest.clickButton "Play"
                         |> clickEmptyCell "active-board" 0
-                        |> clickControl "Main menu"
-                        |> ProgramTest.advanceTime 61000
-                        |> ProgramTest.ensureViewHas [ text "X wins!" ]
-                        |> ProgramTest.clickButton "Play again"
-                        |> ProgramTest.expectViewHasNot [ text "Leave the game?" ]
-            , test "always asks in a remote game, then disconnects" <|
+                        |> ProgramTest.advanceTime 10100
+                        |> ensureClocks { x = "1:00", o = "0:50" }
+                        |> ProgramTest.clickButton "Menu"
+                        |> ProgramTest.advanceTime 90000
+                        |> ProgramTest.clickButton "Resume game"
+                        |> ensureClocks { x = "1:00", o = "0:50" }
+                        |> ProgramTest.advanceTime 10100
+                        |> ensureClocks { x = "1:00", o = "0:40" }
+                        |> ProgramTest.done
+            , test "stays connected to an online game, whose clock goes on" <|
                 \_ ->
                     startedRemoteGame
-                        |> clickControl "Main menu"
-                        |> ProgramTest.ensureViewHas [ text "The other player will be left waiting for you." ]
-                        |> ProgramTest.clickButton "Leave game"
+                        |> ProgramTest.clickButton "Menu"
+                        |> ProgramTest.ensureViewHas [ text "It's their turn." ]
+                        |> fromServer "M X 1 1 1 1"
+                        |> fromServer "T 60000 60000 O"
+                        |> ProgramTest.advanceTime 10100
+                        |> ProgramTest.ensureViewHas [ text "It's your turn. Time left: " ]
+                        |> ensureClocks { x = "1:00", o = "0:50" }
+                        |> ProgramTest.ensureOutgoingPortValues "leaveRemoteGame" Decode.value (Expect.equal [])
+                        |> ProgramTest.clickButton "Resume game"
+                        |> ensureTurn "O"
+                        |> emptyCells 80
+            , test "stays open when the other player drops the connection for a moment" <|
+                \_ ->
+                    startedRemoteGame
+                        |> ProgramTest.clickButton "Menu"
+                        |> fromServer "L X"
+                        |> ProgramTest.ensureViewHas [ text "Waiting for X to reconnect" ]
+                        |> ProgramTest.ensureViewHas [ text "Resume game" ]
+                        |> fromServer "S"
+                        |> ProgramTest.expectViewHas [ text "It's their turn." ]
+            , test "makes way for the result of an online game" <|
+                \_ ->
+                    startedRemoteGame
+                        |> ProgramTest.clickButton "Menu"
+                        |> (\game -> List.foldl fromServer game remoteMoves)
+                        |> ProgramTest.ensureViewHasNot [ text "Resume game" ]
+                        |> ProgramTest.expectViewHas [ class "result" ]
+            , test "leaves an online game when another one starts" <|
+                \_ ->
+                    startedRemoteGame
+                        |> ProgramTest.clickButton "Menu"
+                        |> ProgramTest.clickButton "1 Player vs AI"
+                        |> ProgramTest.clickButton "Play"
                         |> ProgramTest.ensureBrowserUrl (Expect.equal "https://game.example/project/")
+                        |> ensureTurn "X"
                         |> expectDisconnected
             ]
         , describe "Two local players"

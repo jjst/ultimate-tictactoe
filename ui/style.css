@@ -22,9 +22,12 @@ button.menu-item {
   --gutter: clamp(6px, 1.8vmin, 24px);
   --height: 100vh;
   --seats: 3rem;
+
+  /* Leaves room for the menu button in the corner: above the seats or beside the board. */
   --board: min(
     100vw - 2 * var(--gutter),
-    var(--height) - 2 * var(--gutter) - var(--seats)
+    var(--height) - 2 * var(--gutter) - var(--seats),
+    max(var(--height) - var(--seats) - 6.75rem, 100vw - 14rem)
   );
 
   display: flex;
@@ -128,6 +131,10 @@ button.menu-item:has(> .icon) {
   position: absolute;
   left: 14px;
   top: calc(50% - 12px);
+}
+
+.menu-item > .icon,
+.open-menu > .icon {
   width: 24px;
   height: 24px;
   fill: none;
@@ -156,6 +163,36 @@ button.menu-item:focus-visible {
 
 button.menu-item:active {
   filter: brightness(0.9);
+}
+
+/* In the corner, away from the board, to avoid opening it by mistake. */
+.open-menu {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 12px 0 10px;
+  font: inherit;
+  font-weight: 650;
+  color: #4a5a78;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  touch-action: manipulation;
+}
+
+.open-menu:focus-visible {
+  outline: 3px solid #e37625;
+  outline-offset: -3px;
+}
+
+/* Sets the way back to the game apart from the ways to start another. */
+.resume {
+  margin-bottom: 8px;
 }
 
 .message,
@@ -386,6 +423,21 @@ button.menu-item:active {
 
   .setup .option {
     width: 46px;
+  }
+}
+
+/* Phones held sideways: put the ways to start another game two by two. */
+@media (height < 30rem) and (width >= 34rem) {
+  .during-game #window {
+    width: min(100%, 39rem);
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .during-game .windowtitle,
+  .during-game .message,
+  .during-game .resume {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
   }
 }
 
@@ -688,41 +740,6 @@ button.menu-item:active {
   height: var(--seats);
 }
 
-.players {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-}
-
-.exit {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  padding: 0;
-  color: #4a5a78;
-  cursor: pointer;
-  background: none;
-  border: 0;
-  border-radius: 10px;
-  touch-action: manipulation;
-}
-
-.exit > .icon {
-  width: 24px;
-  height: 24px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.exit:focus-visible {
-  outline: 3px solid #e37625;
-  outline-offset: -3px;
-}
-
 .seat {
   --player: var(--x);
 
@@ -736,14 +753,6 @@ button.menu-item:active {
   font-size: clamp(1rem, 2.4vmin, 1.25rem);
   font-weight: 650;
   white-space: nowrap;
-}
-
-/* Small phones: leave room for "Your turn" beside a clock. */
-@media (width < 22.5rem) {
-  .seat {
-    gap: 0.35em;
-    font-size: 0.875rem;
-  }
 }
 
 /* The turn passes in the time it takes to draw a mark. The text changes color once,
@@ -808,15 +817,7 @@ button.menu-item:active {
   .seats {
     flex-direction: column;
     width: 10rem;
-    height: calc(7rem + 46px);
-  }
-
-  .players {
-    flex-direction: column;
-  }
-
-  .exit {
-    height: 46px;
+    height: 7rem;
   }
 }
 

@@ -39,12 +39,16 @@ import Window
 
 
 type GameSettings
-    = NotYetSelected
-    | SettingUp GameMode.Mode
-    | ViewingTutorial Tutorial.Model
+    = NoGame
     | LocalVsAI SinglePlayerState
     | Local2Players
     | Remote2Players GameId.GameId Player.Player RemoteState
+
+
+type Menu
+    = MainMenu
+    | SettingUp GameMode.Mode
+    | ViewingTutorial Tutorial.Model
 
 
 type alias Config =
@@ -60,6 +64,7 @@ type alias Model =
     , config : Config
     , gameState : UltimateTicTacToe.GameState
     , gameSettings : GameSettings
+    , menu : Maybe Menu -- Always open without a game. It can also open over one, which stays behind it
     , difficulty : AI.Difficulty -- These three are chosen before a game, and kept for the next ones
     , side : Maybe Player -- Nothing picks one at random for each game
     , pace : Clock.Pace
@@ -68,7 +73,6 @@ type alias Model =
     , demo : Demo.Model -- Plays behind the menus
     , serverCheck : ServerCheck
     , invitation : Invitation.Status
-    , isLeaving : Bool -- Whether to ask before leaving the game under way
     , replay : Maybe Replay.Model
     , result : Maybe GameServer.Score
     , requestedBy : Maybe Player
@@ -127,7 +131,8 @@ init conf url =
             { baseUrl = UrlUtils.baseUrl conf.basePath url
             , config = conf
             , gameState = UltimateTicTacToe.init
-            , gameSettings = NotYetSelected
+            , gameSettings = NoGame
+            , menu = Nothing
             , difficulty = AI.Normal
             , side = Nothing
             , pace = Clock.Unlimited
@@ -136,7 +141,6 @@ init conf url =
             , demo = Demo.init
             , serverCheck = { number = 0, isUp = False }
             , invitation = Invitation.NotCopied
-            , isLeaving = False
             , replay = Nothing
             , result = Nothing
             , requestedBy = Nothing
@@ -145,7 +149,7 @@ init conf url =
     in
     case UrlUtils.invitation conf.basePath url of
         Nothing ->
-            openMainMenu model
+            openMainMenu { model | menu = Just MainMenu }
 
         Just { gameId, side } ->
             if conf.remotePlayServerUrl == Nothing then
@@ -179,7 +183,7 @@ type Msg
     | ReplayMsg Replay.Msg
     | RequestedRematch Int
     | RequestedMainMenu
-    | PressedLeave
+    | OpenedMainMenu
     | ResumedGame
     | CheckedServer { number : Int, retries : Int } Bool
     | RetriedServerCheck { number : Int, retries : Int }
@@ -208,10 +212,10 @@ update : Msg -> Model -> ( Model, Effect Msg )
 update msg model =
     let
         ( handledModel, effect ) =
-            handle msg model |> Tuple.mapFirst (stopOutdatedReplay model >> stopLeavingFinishedGame)
+            handle msg model |> Tuple.mapFirst (stopOutdatedReplay model >> closeOutdatedMenu)
 
         ( checkedModel, menuEffect ) =
-            if showsMainMenu handledModel && not (showsDemo model) then
+            if showsMainMenu handledModel && not (showsMainMenu model) then
                 openMainMenu handledModel
 
             else
@@ -234,27 +238,41 @@ update msg model =
 -}
 keepTicking : Model -> ( Model, Effect Msg )
 keepTicking model =
-    if not model.isTicking && Maybe.withDefault False (Maybe.map Clock.isRunning model.clock) then
+    if not model.isTicking && not (isPaused model) && Maybe.withDefault False (Maybe.map Clock.isRunning model.clock) then
         ( { model | isTicking = True }, Effect.Tick 100 Ticked )
 
     else
         ( model, Effect.None )
 
 
-{-| The game may end, or the opponent leave, before the player answers.
+{-| Opened during a game, the menu makes way for the result, or for a problem.
 -}
-stopLeavingFinishedGame : Model -> Model
-stopLeavingFinishedGame model =
-    if model.isLeaving && not (isUnderWay model) then
-        { model | isLeaving = False }
+closeOutdatedMenu : Model -> Model
+closeOutdatedMenu model =
+    let
+        canResume =
+            case model.gameSettings of
+                Remote2Players _ _ (RemoteError _) ->
+                    False
 
-    else
+                Remote2Players _ _ PlayerDisconnected ->
+                    False
+
+                _ ->
+                    winner model == Nothing
+    in
+    if model.gameSettings == NoGame || canResume then
         model
 
+    else
+        { model | menu = Nothing }
 
-isUnderWay : Model -> Bool
-isUnderWay model =
-    seating model /= Nothing && winner model == Nothing
+
+{-| Online, the other player should not have to wait.
+-}
+isPaused : Model -> Bool
+isPaused model =
+    model.menu /= Nothing && remoteGameId model == Nothing
 
 
 {-| Go back to the result when the opponent asks for a rematch, and leave the replay when
@@ -355,26 +373,28 @@ handle msg ({ gameState, gameSettings } as model) =
                     ( model, Effect.None )
 
         RequestedMainMenu ->
-            ( { model | gameSettings = NotYetSelected, result = Nothing, requestedBy = Nothing, gameState = UltimateTicTacToe.init, clock = Nothing, invitation = Invitation.NotCopied }
-            , Effect.ReplaceUrl model.baseUrl.path
-            )
+            leaveGame { model | menu = Just MainMenu }
 
-        PressedLeave ->
-            if List.isEmpty gameState.moves && remoteGameId model == Nothing then
-                -- There is nothing to lose
-                handle RequestedMainMenu model
-
-            else
-                ( { model | isLeaving = True }, Effect.None )
+        OpenedMainMenu ->
+            ( { model | menu = Just MainMenu }, Effect.None )
 
         ResumedGame ->
-            ( { model | isLeaving = False }, Effect.None )
+            ( { model | menu = Nothing }, Effect.None )
 
         ChoseMainMenuOption (Play gameMode) ->
-            ( { model | gameSettings = SettingUp gameMode }, Effect.None )
+            ( { model | menu = Just (SettingUp gameMode) }, Effect.None )
 
         RequestedGame gameMode ->
-            startGame gameMode model
+            let
+                ( modelWithoutGame, leave ) =
+                    if gameSettings == NoGame then
+                        ( model, Effect.None )
+
+                    else
+                        leaveGame model
+            in
+            startGame gameMode modelWithoutGame
+                |> Tuple.mapSecond (\effect -> Effect.Batch [ leave, effect ])
 
         ChosePace pace ->
             ( { model | pace = pace }, Effect.None )
@@ -383,17 +403,25 @@ handle msg ({ gameState, gameSettings } as model) =
             ( { model | side = side }, Effect.None )
 
         Ticked now ->
-            ( { model | isTicking = False, clock = Maybe.map (Clock.tick now) model.clock }, Effect.None )
+            let
+                read =
+                    if isPaused model then
+                        Clock.pause
+
+                    else
+                        Clock.tick now
+            in
+            ( { model | isTicking = False, clock = Maybe.map read model.clock }, Effect.None )
 
         ChoseMainMenuOption WatchTutorial ->
             Tutorial.init TutorialMsg
-                |> Tuple.mapFirst (\tutorial -> { model | gameSettings = ViewingTutorial tutorial })
+                |> Tuple.mapFirst (\tutorial -> { model | menu = Just (ViewingTutorial tutorial) })
 
         TutorialMsg message ->
-            case model.gameSettings of
-                ViewingTutorial tutorial ->
+            case model.menu of
+                Just (ViewingTutorial tutorial) ->
                     Tutorial.update TutorialMsg message tutorial
-                        |> Tuple.mapFirst (\newTutorial -> { model | gameSettings = ViewingTutorial newTutorial })
+                        |> Tuple.mapFirst (\newTutorial -> { model | menu = Just (ViewingTutorial newTutorial) })
 
                 _ ->
                     -- Closed before the last move was played
@@ -446,7 +474,7 @@ handle msg ({ gameState, gameSettings } as model) =
 
         RetriedServerCheck check ->
             ( model
-            , if check.number == model.serverCheck.number && showsDemo model then
+            , if check.number == model.serverCheck.number && showsMainMenu model then
                 checkServer check model
 
               else
@@ -482,6 +510,13 @@ handle msg ({ gameState, gameSettings } as model) =
             ( model
             , Effect.None
             )
+
+
+leaveGame : Model -> ( Model, Effect Msg )
+leaveGame model =
+    ( { model | gameSettings = NoGame, result = Nothing, requestedBy = Nothing, gameState = UltimateTicTacToe.init, clock = Nothing, invitation = Invitation.NotCopied }
+    , Effect.ReplaceUrl model.baseUrl.path
+    )
 
 
 {-| Play a move in a game without a server, which then has to run the clock itself.
@@ -537,7 +572,10 @@ openMainMenu model =
         ( checkedModel, check ) =
             startServerCheck model
     in
-    if model.config.reducedMotion then
+    if not (showsDemo model) then
+        ( checkedModel, check )
+
+    else if model.config.reducedMotion then
         ( { checkedModel | demo = Demo.init }, check )
 
     else
@@ -575,7 +613,7 @@ handleRemoteMessage : GameId.GameId -> Player -> RemoteMsg -> Model -> ( Model, 
 handleRemoteMessage gameId player message ({ gameSettings } as model) =
     case message of
         RemoteGameIdCreated ->
-            ( { model | gameSettings = Remote2Players gameId player Creating, gameState = UltimateTicTacToe.init, clock = Nothing }
+            ( { model | gameSettings = Remote2Players gameId player Creating, menu = Nothing, gameState = UltimateTicTacToe.init, clock = Nothing }
             , withServer model (\url -> Effect.CreateGame url gameId model.pace (RemoteGameMsg gameId player << RemoteGameCreated))
             )
 
@@ -795,7 +833,7 @@ startGame mode model =
             withSide (\player -> StartedSoloGame { difficulty = model.difficulty, player = player } { starter = X }) model
 
         GameMode.TwoPlayersLocal ->
-            ( { model | gameSettings = Local2Players, gameState = UltimateTicTacToe.init, clock = Clock.init model.pace }
+            ( { model | gameSettings = Local2Players, menu = Nothing, gameState = UltimateTicTacToe.init, clock = Clock.init model.pace }
             , Effect.None
             )
 
@@ -837,7 +875,7 @@ startSoloGame solo starter model =
         empty =
             UltimateTicTacToe.init
     in
-    continueSoloGame solo { model | gameState = { empty | currentPlayer = starter }, clock = Clock.init model.pace }
+    continueSoloGame solo { model | menu = Nothing, gameState = { empty | currentPlayer = starter }, clock = Clock.init model.pace }
 
 
 {-| Let the AI think if it is its turn.
@@ -943,13 +981,15 @@ viewGame ({ gameState, gameSettings } as model) =
                     Just (GameResult.view { onReplay = RequestedReplay, onClose = RequestedMainMenu } theWinner gameState.board (resultMode model))
 
                 Nothing ->
-                    menu
+                    case model.menu of
+                        Just menu ->
+                            Just (viewMenu menu model)
 
-        menu =
+                        Nothing ->
+                            remoteWindow
+
+        remoteWindow =
             case gameSettings of
-                ViewingTutorial tutorial ->
-                    Just (Tutorial.view { toMsg = TutorialMsg, onClose = RequestedMainMenu } tutorial)
-
                 Remote2Players _ _ (RemoteError error) ->
                     Just (viewError error)
 
@@ -971,21 +1011,12 @@ viewGame ({ gameState, gameSettings } as model) =
                 Remote2Players _ player OpponentAway ->
                     Just (viewOpponentAway (Player.opponent player))
 
-                NotYetSelected ->
-                    Just (viewMainMenu model)
-
-                SettingUp mode ->
-                    Just (viewSetup mode model)
-
                 _ ->
-                    if model.isLeaving then
-                        Just (viewLeaving model)
-
-                    else
-                        Nothing
+                    Nothing
     in
     [ viewSeats model
     , gameBoardView
+    , viewMenuButton model
     ]
         ++ (case maybeMenu of
                 Just overlay ->
@@ -996,24 +1027,26 @@ viewGame ({ gameState, gameSettings } as model) =
            )
 
 
+{-| Whether the main menu is open, or the settings of a game, which are part of it.
+-}
 showsMainMenu : Model -> Bool
 showsMainMenu model =
-    model.gameSettings == NotYetSelected
-
-
-{-| Whether a demo plays in the background. It goes on while setting up a game.
--}
-showsDemo : Model -> Bool
-showsDemo model =
-    case model.gameSettings of
-        NotYetSelected ->
+    case model.menu of
+        Just MainMenu ->
             True
 
-        SettingUp _ ->
+        Just (SettingUp _) ->
             True
 
         _ ->
             False
+
+
+{-| Whether a demo plays behind the menus. During a game, that game is there instead.
+-}
+showsDemo : Model -> Bool
+showsDemo model =
+    showsMainMenu model && model.gameSettings == NoGame
 
 
 resultMode : Model -> GameResult.Mode Msg
@@ -1098,42 +1131,25 @@ move when a game starts.
 -}
 viewSeats : Model -> Html Msg
 viewSeats model =
-    div [ HA.class "seats" ]
+    div [ HA.class "seats", HA.attribute "role" "status" ]
         (case seating model of
             Nothing ->
                 []
 
             Just maybeOpponent ->
-                [ if isUnderWay model then
-                    button
-                        [ HA.class "exit", HA.attribute "aria-label" "Main menu", HA.title "Main menu", onClick PressedLeave ]
-                        [ Icon.home ]
-
-                  else
-                    -- The result screen has its own button
-                    text ""
-                , div [ HA.class "players", HA.attribute "role" "status" ]
-                    (List.map (viewSeat model maybeOpponent) [ X, O ])
-                ]
+                List.map (viewSeat model maybeOpponent) [ X, O ]
         )
 
 
-viewLeaving : Model -> Html Msg
-viewLeaving model =
-    let
-        consequence =
-            if remoteGameId model == Nothing then
-                "You can't come back to this game."
+{-| Only while playing: the other windows and the result have their own way back to the menu.
+-}
+viewMenuButton : Model -> Html Msg
+viewMenuButton model =
+    if model.menu == Nothing && seating model /= Nothing && winner model == Nothing then
+        button [ HA.class "open-menu", onClick OpenedMainMenu ] [ Icon.menu, text "Menu" ]
 
-            else
-                "The other player will be left waiting for you."
-    in
-    Window.show "Leave the game?"
-        []
-        [ div [ HA.class "message" ] [ text consequence ]
-        , button [ HA.class "menu-item", onClick ResumedGame ] [ text "Keep playing" ]
-        , button [ HA.class "menu-item secondary", onClick RequestedMainMenu ] [ text "Leave game" ]
-        ]
+    else
+        text ""
 
 
 {-| Against someone else, which player is on this screen, and who the other one is.
@@ -1320,8 +1336,21 @@ viewCancel =
     button [ HA.class "menu-item secondary", onClick RequestedMainMenu ] [ text "Cancel" ]
 
 
+viewMenu : Menu -> Model -> Html Msg
+viewMenu menu model =
+    case menu of
+        MainMenu ->
+            viewMainMenu model
+
+        SettingUp mode ->
+            viewSetup mode model
+
+        ViewingTutorial tutorial ->
+            Tutorial.view { toMsg = TutorialMsg, onClose = OpenedMainMenu } tutorial
+
+
 viewMainMenu : Model -> Html Msg
-viewMainMenu { serverCheck } =
+viewMainMenu ({ serverCheck } as model) =
     let
         contents =
             [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption (Play GameMode.OnePlayerVsAI)) ] [ Icon.robot, text "1 Player vs AI" ]
@@ -1335,13 +1364,55 @@ viewMainMenu { serverCheck } =
                    )
                 ++ [ button [ HA.class "menu-item", onClick (ChoseMainMenuOption WatchTutorial) ] [ Icon.help, text "How to play" ] ]
     in
-    Window.show "Ultimate Tic-Tac-Toe" [ HA.class "window-fade-in" ] contents
+    if model.gameSettings == NoGame then
+        Window.show "Ultimate Tic-Tac-Toe" [ HA.class "window-fade-in" ] contents
+
+    else
+        Window.show "Ultimate Tic-Tac-Toe"
+            [ HA.class "window-fade-in during-game" ]
+            (viewGameStatus model
+                :: button [ HA.class "menu-item resume", onClick ResumedGame ] [ Icon.play, text "Resume game" ]
+                :: contents
+            )
+
+
+{-| What happens to the game behind the menu.
+-}
+viewGameStatus : Model -> Html Msg
+viewGameStatus { gameSettings, gameState, clock } =
+    let
+        status words =
+            Html.span [ HA.attribute "role" "status" ] [ text words ]
+    in
+    div [ HA.class "message" ]
+        (case gameSettings of
+            Remote2Players _ player InProgress ->
+                if player /= gameState.currentPlayer then
+                    [ status "It's their turn." ]
+
+                else
+                    case clock of
+                        Just runningClock ->
+                            [ status "It's your turn. Time left: ", Clock.view player runningClock ]
+
+                        Nothing ->
+                            [ status "It's your turn." ]
+
+            Remote2Players _ player OpponentAway ->
+                [ status ("Waiting for " ++ Player.toString (Player.opponent player) ++ " to reconnect") ]
+
+            Remote2Players _ _ _ ->
+                [ status "Reconnecting…" ]
+
+            _ ->
+                [ status "Your game is paused." ]
+        )
 
 
 {-| Everything there is to choose before a game, and only what matters for this kind of game.
 -}
 viewSetup : GameMode.Mode -> Model -> Html Msg
-viewSetup mode { difficulty, side, pace } =
+viewSetup mode { gameSettings, difficulty, side, pace } =
     let
         ( title, start, settings ) =
             case mode of
@@ -1361,8 +1432,14 @@ viewSetup mode { difficulty, side, pace } =
         [ div [ HA.class "settings" ] (settings ++ [ viewClockSetting pace ])
         , div [ HA.class "start" ]
             (viewClockDetails pace
+                ++ (if gameSettings == NoGame then
+                        []
+
+                    else
+                        [ div [ HA.class "message" ] [ text "This ends your current game." ] ]
+                   )
                 ++ [ button [ HA.class "menu-item", onClick (RequestedGame mode) ] [ text start ]
-                   , button [ HA.class "menu-item secondary", onClick RequestedMainMenu ] [ text "Back" ]
+                   , button [ HA.class "menu-item secondary", onClick OpenedMainMenu ] [ text "Back" ]
                    ]
             )
         ]
