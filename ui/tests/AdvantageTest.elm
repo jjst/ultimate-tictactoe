@@ -1,6 +1,7 @@
 module AdvantageTest exposing (tests)
 
 import Advantage
+import Evaluator exposing (Evaluator)
 import Expect exposing (FloatingPointTolerance(..))
 import Html.Attributes as HA
 import Player exposing (Player(..))
@@ -11,9 +12,9 @@ import Tuple3 exposing (Index(..))
 import UltimateTicTacToe exposing (GameState)
 
 
-evaluator : Advantage.Evaluator
+evaluator : Evaluator
 evaluator =
-    Advantage.evaluator ()
+    Evaluator.init ()
 
 
 shareOfO : Result String GameState -> Float

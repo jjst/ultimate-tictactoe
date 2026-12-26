@@ -4,7 +4,7 @@ port module AiMatch exposing (main)
 -}
 
 import AI
-import Advantage
+import Evaluator exposing (Evaluator)
 import Player exposing (Either(..))
 import Random
 import Random.Extra
@@ -22,7 +22,7 @@ port played : { result : String } -> Cmd msg
 
 
 type alias Model =
-    { evaluator : Advantage.Evaluator
+    { evaluator : Evaluator
     , game : GameState
     , seed : Random.Seed
     }
@@ -33,7 +33,7 @@ main =
     Platform.worker
         { init =
             \_ ->
-                ( { evaluator = Advantage.evaluator ()
+                ( { evaluator = Evaluator.init ()
                   , game = UltimateTicTacToe.init
                   , seed = Random.initialSeed 0
                   }
@@ -70,57 +70,42 @@ type alias Ai =
 
 {-| Add new AIs here.
 -}
-player : Advantage.Evaluator -> List String -> Maybe Ai
+player : Evaluator -> List String -> Maybe Ai
 player evaluator name =
     case name of
         [ "random" ] ->
             Just (AI.validMoves >> Random.Extra.sample)
 
         [ "easy" ] ->
-            Just (AI.moveGenerator AI.Easy)
+            Just (AI.moveGenerator evaluator AI.Easy)
 
         [ "normal" ] ->
-            Just (AI.moveGenerator AI.Normal)
+            Just (AI.moveGenerator evaluator AI.Normal)
 
         [ "hard" ] ->
-            Just (AI.moveGenerator AI.Hard)
+            Just (AI.moveGenerator evaluator AI.Hard)
 
-        [ "advantage", depths ] ->
-            case depths |> String.split "," |> List.map String.toInt |> allOrNothing of
-                Just validDepths ->
-                    Just (advantageMove evaluator validDepths)
+        [ "depth", depths ] ->
+            skilledPlayer evaluator depths "0"
 
-                Nothing ->
-                    Nothing
+        [ "depth", depths, noise ] ->
+            skilledPlayer evaluator depths noise
 
         _ ->
             Nothing
 
 
+skilledPlayer : Evaluator -> String -> String -> Maybe Ai
+skilledPlayer evaluator depths noise =
+    Maybe.map2 AI.Skill
+        (depths |> String.split "," |> List.map String.toInt |> allOrNothing)
+        (String.toFloat noise)
+        |> Maybe.map (AI.skilledMoveGenerator evaluator)
+
+
 allOrNothing : List (Maybe a) -> Maybe (List a)
 allOrNothing =
     List.foldr (Maybe.map2 (::)) (Just [])
-
-
-{-| The move that leaves the player furthest ahead, or any of them if several do.
--}
-advantageMove : Advantage.Evaluator -> List Int -> Ai
-advantageMove evaluator depths game =
-    let
-        lead move =
-            UltimateTicTacToe.performMove game.currentPlayer move game
-                |> Advantage.leadFor evaluator depths game.currentPlayer
-
-        scoredMoves =
-            AI.validMoves game |> List.map (\move -> ( lead move, move ))
-
-        best =
-            scoredMoves |> List.map Tuple.first |> List.maximum
-    in
-    scoredMoves
-        |> List.filter (\( value, _ ) -> Just value == best)
-        |> List.map Tuple.second
-        |> Random.Extra.sample
 
 
 playMove : Ai -> Model -> ( Model, Cmd String )

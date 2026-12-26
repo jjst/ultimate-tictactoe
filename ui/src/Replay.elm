@@ -9,6 +9,7 @@ the same way it did at the end of the game.
 
 import Advantage
 import Effect exposing (Effect)
+import Evaluator exposing (Evaluator)
 import Html exposing (Html, button, div, text)
 import Html.Attributes as HA
 import Html.Events exposing (onClick)
@@ -24,7 +25,7 @@ import UltimateTicTacToe exposing (GameState)
 type alias Model =
     { position : Int -- How many moves are on the board
     , isPlaying : Bool
-    , evaluator : Advantage.Evaluator
+    , evaluator : Evaluator
     , advantage : Float -- The share of O at this position
     }
 
@@ -38,12 +39,8 @@ type Msg
     | PressedClose
 
 
-init : (Msg -> msg) -> GameState -> ( Model, Effect msg )
-init toMsg game =
-    let
-        evaluator =
-            Advantage.evaluator ()
-    in
+init : (Msg -> msg) -> Evaluator -> GameState -> ( Model, Effect msg )
+init toMsg evaluator game =
     playFrom toMsg
         game
         0

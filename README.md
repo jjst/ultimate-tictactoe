@@ -47,12 +47,13 @@ Make two AIs play each other, to check that a change makes one stronger or faste
 
 ```sh
 cd ui
-npm run ai-match -- advantage:3,4 hard --games 240
+npm run ai-match -- depth:2 normal --games 240
 ```
 
-The AIs are `easy`, `normal`, `hard` and `advantage:<depths>`, which plays with the
-evaluator of the replay bar and averages searches of these depths. Add others to
-`ui/tools/AiMatch.elm`. Each pair of games starts with the same two random moves, with
+The AIs are `random`, `easy`, `normal`, `hard` and `depth:<depths>:<noise>`, to try other
+settings for the levels in `ui/src/AI.elm`. For example, `depth:3,4` averages searches of
+3 and 4 moves after its own, and `depth:1:2.5` takes up to 2.5 off the score of each move
+at random. Add other AIs to `ui/tools/AiMatch.elm`. Each pair of games starts with the same two random moves, with
 the sides swapped. Use `--seed` to play other games.
 
 Matches run on all CPU cores, so only compare times within a match. They do not tell how

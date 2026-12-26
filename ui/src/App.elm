@@ -12,6 +12,7 @@ import Browser
 import Clock exposing (Clock)
 import Demo
 import Effect exposing (Effect)
+import Evaluator exposing (Evaluator)
 import GameId
 import GameMode
 import GameResult
@@ -73,6 +74,7 @@ type alias Model =
     , demo : Demo.Model -- Plays behind the menus
     , serverCheck : ServerCheck
     , invitation : Invitation.Status
+    , evaluator : Maybe Evaluator -- Takes a while to make, so only once it is needed, and then kept
     , replay : Maybe Replay.Model
     , result : Maybe GameServer.Score
     , requestedBy : Maybe Player
@@ -141,6 +143,7 @@ init conf url =
             , demo = Demo.init
             , serverCheck = { number = 0, isUp = False }
             , invitation = Invitation.NotCopied
+            , evaluator = Nothing
             , replay = Nothing
             , result = Nothing
             , requestedBy = Nothing
@@ -293,8 +296,12 @@ handle msg ({ gameState, gameSettings } as model) =
         WaitedForAI ->
             case gameSettings of
                 LocalVsAI (WaitingForAI { difficulty, player }) ->
-                    ( model
-                    , Effect.GetAIMove difficulty gameState (moveOrIgnore (Player.opponent player))
+                    let
+                        ( evaluator, newModel ) =
+                            withEvaluator model
+                    in
+                    ( newModel
+                    , Effect.GetAIMove evaluator difficulty gameState (moveOrIgnore (Player.opponent player))
                     )
 
                 _ ->
@@ -347,8 +354,12 @@ handle msg ({ gameState, gameSettings } as model) =
                     )
 
         RequestedReplay ->
-            Replay.init ReplayMsg gameState
-                |> Tuple.mapFirst (\replay -> { model | replay = Just replay })
+            let
+                ( evaluator, newModel ) =
+                    withEvaluator model
+            in
+            Replay.init ReplayMsg evaluator gameState
+                |> Tuple.mapFirst (\replay -> { newModel | replay = Just replay })
 
         ReplayMsg message ->
             case model.replay of
@@ -891,6 +902,20 @@ continueSoloGame solo model =
         ( { model | gameSettings = LocalVsAI (Playing solo) }
         , Effect.None
         )
+
+
+withEvaluator : Model -> ( Evaluator, Model )
+withEvaluator model =
+    let
+        evaluator =
+            case model.evaluator of
+                Just existing ->
+                    existing
+
+                Nothing ->
+                    Evaluator.init ()
+    in
+    ( evaluator, { model | evaluator = Just evaluator } )
 
 
 moveOrIgnore : Player -> Maybe UltimateTicTacToe.Move -> Msg

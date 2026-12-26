@@ -82,8 +82,8 @@ simulateEffect effect =
                 |> SimulatedEffect.Task.andThen (\_ -> SimulatedEffect.Time.now)
                 |> SimulatedEffect.Task.perform toMsg
 
-        Effect.GetAIMove difficulty gameState toMsg ->
-            Random.step (AI.moveGenerator difficulty gameState) (Random.initialSeed 1)
+        Effect.GetAIMove evaluator difficulty gameState toMsg ->
+            Random.step (AI.moveGenerator evaluator difficulty gameState) (Random.initialSeed 1)
                 |> Tuple.first
                 |> SimulatedEffect.Task.succeed
                 |> SimulatedEffect.Task.perform toMsg
