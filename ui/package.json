@@ -3,11 +3,12 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "format": "elm-format src tests review/src --yes && prettier --write index.html bootstrap.js \"tests/*.test.mjs\" eslint.config.mjs style.css .stylelintrc.json package.json",
-    "format:check": "elm-format src tests review/src --validate && prettier --check index.html bootstrap.js \"tests/*.test.mjs\" eslint.config.mjs style.css .stylelintrc.json package.json",
-    "lint": "eslint bootstrap.js \"tests/*.test.mjs\" eslint.config.mjs --max-warnings 0 && stylelint style.css --max-warnings 0 && elm-review",
+    "format": "elm-format src tests tools review/src --yes && prettier --write index.html bootstrap.js \"tests/*.test.mjs\" \"tools/*.mjs\" eslint.config.mjs style.css .stylelintrc.json package.json",
+    "format:check": "elm-format src tests tools review/src --validate && prettier --check index.html bootstrap.js \"tests/*.test.mjs\" \"tools/*.mjs\" eslint.config.mjs style.css .stylelintrc.json package.json",
+    "lint": "eslint bootstrap.js \"tests/*.test.mjs\" \"tools/*.mjs\" eslint.config.mjs --max-warnings 0 && stylelint style.css --max-warnings 0 && elm-review",
     "test": "elm-test && node --test \"tests/*.test.mjs\"",
     "build": "elm make src/Main.elm --optimize --output=main.js",
+    "ai-match": "node tools/ai-match.mjs",
     "check": "npm run format:check && npm run lint && npm test && npm run build"
   },
   "devDependencies": {

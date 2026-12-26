@@ -12,7 +12,7 @@ export default [
     rules: { "no-var": "error", "prefer-const": "error", eqeqeq: "error" },
   },
   {
-    files: ["tests/*.mjs"],
+    files: ["tests/*.mjs", "tools/*.mjs"],
     languageOptions: { globals: globals.node },
   },
 ];
