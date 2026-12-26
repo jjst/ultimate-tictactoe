@@ -27,6 +27,7 @@ After choosing a kind of game, set **Clock** to **Bullet** (1 minute) or **Blitz
 (5 minutes) to play with chess clocks. You can then adjust the minutes each player has for the round
 and the seconds they get back after each move. A player who runs out of time
 loses. Clocks start after the first move, which earns no extra time.
+Opening the menu during a game pauses them, except online.
 The choice applies to local, AI and online games. In an online game, the player
 who creates it chooses.
 

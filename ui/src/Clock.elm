@@ -1,4 +1,4 @@
-module Clock exposing (Clock, Pace(..), blitz, bullet, describe, fromServer, init, isRunning, loser, startTurn, tick, view)
+module Clock exposing (Clock, Pace(..), blitz, bullet, describe, fromServer, init, isRunning, loser, pause, startTurn, tick, view)
 
 {-| Chess clocks: each player has a limited time for all their moves, and loses when it runs out.
 They may get some time back after each move.
@@ -137,6 +137,13 @@ tick now clock =
 
         Nothing ->
             { clock | readAt = Nothing }
+
+
+{-| Do not count the time until the next tick.
+-}
+pause : Clock -> Clock
+pause clock =
+    { clock | readAt = Nothing }
 
 
 stopIfOver : Clock -> Clock
