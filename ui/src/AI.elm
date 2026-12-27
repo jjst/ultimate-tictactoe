@@ -36,7 +36,7 @@ skill difficulty =
             { depths = [ 1 ], noise = 2.5 }
 
         Normal ->
-            { depths = [ 1 ], noise = 1 }
+            { depths = [ 1 ], noise = 0.7 }
 
         Hard ->
             { depths = [ 3, 4 ], noise = 0 }
